@@ -252,6 +252,158 @@
     "artist": "Океан Ельзи"
   },
   {
+    "round": 8,
+    "text": "ТІК",
+    "options": [
+      "Наташина шаурма",
+      "Віталікова котлета",
+      "Сірожине пірожине",
+      "Людина-ковбаса"
+    ],
+    "answer": "Сірожине пірожине",
+    "source": "https://music.apple.com/us/song/477060653"
+  },
+  {
+    "round": 8,
+    "text": "Скрябін",
+    "options": [
+      "Хлопці-олігархи",
+      "Мама, я купив маршрутку",
+      "Сусідський євроремонт",
+      "Тато на заробітках"
+    ],
+    "answer": "Хлопці-олігархи",
+    "source": "https://music.apple.com/us/song/1526305091"
+  },
+  {
+    "round": 8,
+    "text": "DZIDZIO",
+    "options": [
+      "Тарган",
+      "Хрущ",
+      "Комар",
+      "Павук"
+    ],
+    "answer": "Павук",
+    "source": "https://music.apple.com/us/song/949684647"
+  },
+  {
+    "round": 8,
+    "text": "The Flaming Lips",
+    "options": [
+      "Моя дівчина — мікрохвильовка",
+      "Вона не вживає желе",
+      "Я забув штани на Марсі",
+      "Ісус украв мій велосипед"
+    ],
+    "answer": "Вона не вживає желе",
+    "source": "https://music.apple.com/us/song/413928521",
+    "originalTitle": "She Don't Use Jelly"
+  },
+  {
+    "round": 8,
+    "text": "«Weird Al» Yankovic",
+    "options": [
+      "Ще один їде автобусом",
+      "Пахне дешевими парфумами",
+      "Шосе до IKEA",
+      "Більше нічого не матрасить"
+    ],
+    "answer": "Ще один їде автобусом",
+    "source": "https://music.apple.com/us/song/336038023",
+    "originalTitle": "Another One Rides the Bus"
+  },
+  {
+    "round": 8,
+    "text": "Вєрка Сердючка",
+    "options": [
+      "Вареник",
+      "Біляш",
+      "Чебурек",
+      "Пиріжок"
+    ],
+    "answer": "Пиріжок",
+    "source": "https://music.apple.com/us/song/899534115",
+    "originalTitle": "Пирожок"
+  },
+  {
+    "round": 8,
+    "text": "Жадан і Собаки",
+    "options": [
+      "Евакуатор",
+      "Автозак",
+      "Остання електричка",
+      "Нічний тролейбус"
+    ],
+    "answer": "Автозак",
+    "source": "https://music.apple.com/us/song/1581980430"
+  },
+  {
+    "round": 8,
+    "text": "The Beatles",
+    "options": [
+      "Мій папуга знає забагато про твою родину",
+      "Моя собака відмовляється їхати в Ліверпуль",
+      "Усім є що приховувати, крім мене й моєї мавпи",
+      "Моя золота рибка хоче окрему кімнату"
+    ],
+    "answer": "Усім є що приховувати, крім мене й моєї мавпи",
+    "source": "https://music.apple.com/us/song/1441134192",
+    "originalTitle": "Everybody's Got Something to Hide Except Me and My Monkey"
+  },
+  {
+    "round": 8,
+    "text": "Frank Zappa",
+    "options": [
+      "Не годуй піаніста після опівночі",
+      "Не прасуй кота проти шерсті",
+      "Не нюхай сусідський сир",
+      "Не їж жовтий сніг"
+    ],
+    "answer": "Не їж жовтий сніг",
+    "source": "https://music.apple.com/us/song/1440928429",
+    "originalTitle": "Don't Eat the Yellow Snow"
+  },
+  {
+    "round": 8,
+    "text": "They Might Be Giants",
+    "options": [
+      "Хтось постійно пересуває мій стілець",
+      "Хтось ночує в моєму холодильнику",
+      "Хтось навчив мій тостер брехати",
+      "Хтось знову одружився в моєму костюмі"
+    ],
+    "answer": "Хтось постійно пересуває мій стілець",
+    "source": "https://music.apple.com/us/album/someone-keeps-moving-my-chair/298111036?i=298111058",
+    "originalTitle": "Someone Keeps Moving My Chair"
+  },
+  {
+    "round": 8,
+    "text": "Queen",
+    "options": [
+      "Я заздрю своєму дворецькому",
+      "Я закоханий у свою машину",
+      "Я заручений зі своїм роялем",
+      "Я розлучився зі своїм дзеркалом"
+    ],
+    "answer": "Я закоханий у свою машину",
+    "source": "https://music.apple.com/us/album/a-night-at-the-opera/6781023399",
+    "originalTitle": "I'm in Love with My Car"
+  },
+  {
+    "round": 8,
+    "text": "Pink Floyd",
+    "options": [
+      "Самотній бухгалтер спостерігає за міграцією чайних пакетиків у тумані",
+      "Троє пенсіонерів намагаються пояснити поняття часу акваріумній рибці",
+      "Кілька видів дрібних пухнастих тварин збираються в печері й відриваються з піктом",
+      "Невдала спроба навчити холодильник відчувати провину за зникнення світла"
+    ],
+    "answer": "Кілька видів дрібних пухнастих тварин збираються в печері й відриваються з піктом",
+    "source": "https://music.apple.com/us/song/1065979026",
+    "originalTitle": "Several Species of Small Furry Animals Gathered Together in a Cave and Grooving with a Pict"
+  },
+  {
     "round": 2,
     "text": "",
     "answer": ""

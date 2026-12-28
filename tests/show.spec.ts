@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 let proc: ChildProcess;
@@ -357,6 +357,42 @@ test("Святковий комплект · другий раунд без ау
   await click(player, "Я знаю!");
   await click(h, "+2");
   await expect(tv.getByText("Barbie Girl · Aqua")).toBeVisible();
+  expect(saved().live.points["0"]).toBe(2);
+  await Promise.all([player.close(), tv.close(), h.close()]);
+});
+
+test("Справжня пісня · довгі назви, прихований оригінал і +2", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1280, 720),
+    player = await page(browser, "/play", 360, 740);
+  await click(tv, "Увімкнути звук і повний екран");
+  await player.locator("input").fill("Гість");
+  await click(player, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  const bank = JSON.parse(readFileSync("packs/real-or-ai-bank.json", "utf8"));
+  const q = bank.find((item: { text: string }) => item.text === "Pink Floyd");
+  await h.locator("input[type=file]").setInputFiles({
+    name: "quiz.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify([q])),
+  });
+  await expect(h.getByText("Чернетку збережено")).toBeVisible();
+  await click(h, "Застосувати в лобі");
+  await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await click(h, "Відкрити прийом");
+  await expect(tv.getByText("Pink Floyd")).toBeVisible();
+  await expect(tv.getByText(/Several Species/)).toHaveCount(0);
+  await expect(player.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  await expect(tv.locator(".copy .rank").last()).toBeInViewport({ ratio: 1 });
+  await expect(tv.locator(".scores")).toBeInViewport({ ratio: 1 });
+  await click(player, q.answer);
+  await click(h, "Розкрити відповідь");
+  await expect(tv.getByText(/Several Species/)).toBeVisible();
   expect(saved().live.points["0"]).toBe(2);
   await Promise.all([player.close(), tv.close(), h.close()]);
 });

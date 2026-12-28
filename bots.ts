@@ -115,7 +115,7 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
             case "VOTE":
               return send("reveal");
             case "OPEN":
-              if (v.round === 1) return send("reveal");
+              if (v.options) return send("reveal");
               if (
                 [2, 4].includes(v.round) &&
                 !played.has(v.questionInstanceId)
@@ -191,7 +191,7 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
               break;
             }
           case "OPEN":
-            if (v.round === 1) {
+            if (v.options) {
               if (v.captain && v.choice === undefined)
                 later(delay, () => send("choice", Math.floor(rand() * 4)));
             } else if (v.allowed)

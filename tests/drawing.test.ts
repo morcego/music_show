@@ -18,7 +18,7 @@ test("Третій етап має 14 пісень без повторів і 16
     assert.equal(ready(q), "Готово");
     assert.ok(!party.slice(0, 20).some((p) => p.answer === q.answer));
   }
-  assert.deepEqual(party.slice(20), bank.slice(0, 14));
+  assert.deepEqual(party.slice(20, 34), bank.slice(0, 14));
 });
 
 for (const teams of [false, true]) {

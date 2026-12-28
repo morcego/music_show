@@ -10,6 +10,7 @@ export const rounds = [
   "Намалюю тобі зорі",
   "Фрістайло",
   "Ва-банк",
+  "Справжня пісня чи ChatGPT?",
 ];
 type Lines = [number, number][][];
 export function Canvas({
@@ -191,7 +192,16 @@ export function Editor({ socket }: { socket: Socket }) {
               />
             </label>
           ))}
-          {q.round === 1 &&
+          {q.round === 8 && (
+            <label>
+              Оригінальна назва для розкриття
+              <input
+                value={q.originalTitle || ""}
+                onChange={(e) => set("originalTitle", e.target.value)}
+              />
+            </label>
+          )}
+          {(q.round === 1 || q.round === 8) &&
             [0, 1, 2, 3].map((n) => (
               <input
                 key={n}

@@ -2,19 +2,25 @@ import { z } from "zod";
 import { readFileSync, readdirSync, lstatSync } from "node:fs";
 const line = z.string().trim().max(120);
 const file = line.refine((f) => !/[\\/]/.test(f) && !f.startsWith("."));
-export const schema = z.object({
-  round: z.int().min(1).max(7),
-  text: line,
-  answer: line,
-  source: z.string().max(500).optional(),
-  options: z.array(z.string().trim().max(32)).length(4).optional(),
-  audio: file.optional(),
-  image: file.optional(),
-  offset: z.number().min(0).max(7200).optional(),
-  decrease: z.boolean().optional(),
-  artist: line.optional(),
-  genre: line.optional(),
-});
+export const schema = z
+  .object({
+    round: z.int().min(1).max(8),
+    text: line,
+    answer: line,
+    source: z.string().max(500).optional(),
+    options: z.array(z.string().trim().max(90)).length(4).optional(),
+    originalTitle: line.optional(),
+    audio: file.optional(),
+    image: file.optional(),
+    offset: z.number().min(0).max(7200).optional(),
+    decrease: z.boolean().optional(),
+    artist: line.optional(),
+    genre: line.optional(),
+  })
+  .refine(
+    (q) => q.round === 8 || !q.options?.some((option) => option.length > 32),
+    "Ліміт для варіанта відповіді — 32 символи, для назв пісень — 90",
+  );
 export type Question = z.infer<typeof schema>;
 export const packSchema = z.array(schema).min(1).max(100);
 function loadPack(file: string): Question[] {
@@ -36,7 +42,7 @@ export const files = () =>
 export function issue(q: Question) {
   if (!q.text || (!q.answer && q.round !== 6)) return "Незаповнене завдання";
   if (
-    q.round === 1 &&
+    (q.round === 1 || q.round === 8) &&
     (!q.source ||
       !q.options?.includes(q.answer) ||
       new Set(q.options).size !== 4 ||
