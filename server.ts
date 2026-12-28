@@ -12,7 +12,6 @@ import {
   freeze,
   id,
   join,
-  phase,
   view,
   type Game,
   type Role,
@@ -24,7 +23,8 @@ import {
   finales,
   files,
   ready,
-  issue,
+  playablePack,
+  party,
   type Question,
 } from "./content.ts";
 import { bots } from "./bots.ts";
@@ -69,11 +69,8 @@ if (saved) {
     g.revision++;
   }
 }
-const persist = () =>
-  db
-    .prepare("INSERT OR REPLACE INTO saves VALUES(1,?)")
-    .run(JSON.stringify(state));
-persist();
+const writeSave = db.prepare("INSERT OR REPLACE INTO saves VALUES(1,?)");
+const persist = () => writeSave.run(JSON.stringify(state));
 let capability = "";
 const url = () => "http://" + state.ip + ":" + port;
 const effects = ["applause", "laughter", "drumroll", "crickets", "failure"];
@@ -91,6 +88,8 @@ const http = createServer(async (req, res) => {
     loop = local(req.socket.remoteAddress);
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
   if (
     loop &&
     path === "/api/setup" &&
@@ -263,6 +262,7 @@ io.on("connection", (s) => {
       } else {
         role = g.players.findIndex((p) => p.token === a.token);
         if (role < 0) {
+          check(!clients.has(s), "Ви вже у грі");
           check(!g.demo || a.bot === botSecret, "Триває репетиція");
           check(
             g.phase === "LOBBY" && g.players.length < 7,
@@ -306,27 +306,26 @@ io.on("connection", (s) => {
     try {
       check(clients.get(s)?.role === "host");
       let pack =
-        action === "demo"
-          ? demo
-          : action === "template"
-            ? template
-            : state.draft;
+        action === "party"
+          ? party
+          : action === "demo"
+            ? demo
+            : action === "template"
+              ? template
+              : state.draft;
       if (action === "save" || action === "apply") {
-        pack = packSchema.parse(data);
         if (action === "apply") {
           const g = game();
-          check(g.phase === "LOBBY", "Комплект можна змінювати лише в лобі");
-          const valid = pack.filter((x) => !issue(x));
           check(
-            valid.length &&
-              valid.filter((x) => x.round === 7).length <= 1 &&
-              valid.every((x, i) => x.round !== 7 || i === valid.length - 1),
-            "Перевірте завдання. Ва-банк має бути один і останнім",
+            data?.sessionId === g.sessionId && data?.revision === g.revision,
+            "Стан гри змінився. Перевірте вибір раундів і повторіть.",
           );
-          g.pack = structuredClone(valid);
+          pack = packSchema.parse(data.pack);
+          check(g.phase === "LOBBY", "Комплект можна змінювати лише в лобі");
+          g.pack = playablePack(pack);
           g.temporary = 0;
           g.revision++;
-        }
+        } else pack = packSchema.parse(data);
         state.draft = pack;
         commit();
       }
@@ -456,6 +455,15 @@ http.on("error", () => {
   process.exit(1);
 });
 http.listen(port, () => {
+  // A second launch on a busy port must never replace a running game's save.
+  persist();
+  for (const signal of ["SIGINT", "SIGTERM"] as const)
+    process.once(signal, () => {
+      freeze(game());
+      persist();
+      db.close();
+      process.exit(0);
+    });
   console.log("Налаштування на Mac → http://127.0.0.1:" + port + "/setup");
   syncBots();
 });

@@ -47,6 +47,32 @@ test("Сім одночасних запитів та репетиція", { tim
       questionInstanceId: state.questionInstanceId,
       commandId: id(),
     });
+  const guest = io("http://127.0.0.1:" + port, { forceNew: true });
+  clients.push(guest);
+  assert(
+    (
+      await guest.emitWithAck("hello", {
+        player: { name: "Зайвий", color: 0, avatar: 0 },
+      })
+    ).error,
+  );
+  assert(
+    (await guest.emitWithAck("hello", { role: "host", token: id() })).error,
+  );
+  assert((await clients[1].emitWithAck("editor", "load", null)).error);
+  assert(
+    (
+      await clients[0].emitWithAck("editor", "apply", {
+        sessionId: id(),
+        revision: 0,
+        pack: [],
+      })
+    ).error,
+  );
+  assert((await cmd("advance", null, 1)).error);
+  assert.equal(state.phase, "LOBBY");
+  guest.close();
+  clients.pop();
   await cmd("advance");
   await cmd("skip");
   await cmd("open");

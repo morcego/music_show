@@ -1,3 +1,4 @@
+import { issue } from "./validation.ts";
 import { useEffect, useRef, useState } from "react";
 import type { Question } from "./content.ts";
 import type { Socket } from "socket.io-client";
@@ -31,6 +32,13 @@ export function Canvas({
     ctx.strokeStyle = "#2c175f";
     for (const line of lines) {
       ctx.beginPath();
+      if (line.length === 1) {
+        const [x, y] = line[0];
+        ctx.arc(760 * x, 340 * y, ctx.lineWidth / 2, 0, Math.PI * 2);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fill();
+        continue;
+      }
       for (const [x, y] of line) ctx.lineTo(760 * x, 340 * y);
       ctx.stroke();
     }
@@ -60,7 +68,8 @@ export function Canvas({
       width="760"
       height="340"
       onPointerDown={(e) => {
-        if (send) {
+        if (send && e.isPrimary) {
+          e.preventDefault();
           flush();
           start.current = true;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -69,10 +78,22 @@ export function Canvas({
       }}
       onPointerMove={move}
       onPointerUp={flush}
+      onPointerCancel={flush}
+      onContextMenu={(e) => e.preventDefault()}
     />
   );
 }
-export function Editor({ socket }: { socket: Socket }) {
+export function Editor({
+  socket,
+  lobby,
+  sessionId,
+  revision,
+}: {
+  socket: Socket;
+  lobby: boolean;
+  sessionId: string;
+  revision: number;
+}) {
   const [pack, P] = useState<Question[]>([]),
     [finales, setFinales] = useState<Question[]>([]),
     [list, L] = useState<string[]>([]),
@@ -80,17 +101,22 @@ export function Editor({ socket }: { socket: Socket }) {
     [i, I] = useState(0),
     [msg, M] = useState("");
   function request(op: string, data: unknown = pack) {
-    socket.emit(
+    if (!socket.connected) return M("Підключіться до гри та спробуйте ще раз");
+    socket.timeout(5000).emit(
       "editor",
       op,
-      data,
-      (a: {
-        error: string;
-        pack: Question[];
-        report: string[];
-        finales: Question[];
-        files: string[];
-      }) => {
+      op === "apply" ? { pack: data, sessionId, revision } : data,
+      (
+        err: Error | null,
+        a: {
+          error: string;
+          pack: Question[];
+          report: string[];
+          finales: Question[];
+          files: string[];
+        },
+      ) => {
+        if (err) return M("Сервер не підтвердив дію. Перевірте з’єднання.");
         if (a.error) return M(a.error);
         setFinales(a.finales);
         P(a.pack);
@@ -111,6 +137,24 @@ export function Editor({ socket }: { socket: Socket }) {
     request("load");
   }, []);
   const q = pack[i];
+  const readyQuestions = pack.filter((x) => !issue(x));
+  const roundIds = [...new Set(readyQuestions.map((x) => x.round))];
+  const incomplete = [...new Set(pack.map((x) => x.round))].filter(
+    (id) => !roundIds.includes(id),
+  );
+  const excluded = new Set(
+    pack.filter((x) => x.roundDisabled).map((x) => x.round),
+  );
+  const selected = roundIds.filter((id) => !excluded.has(id)).length;
+  function selectRounds(ids: number[], enabled: boolean) {
+    change(
+      pack.map((x) =>
+        ids.includes(x.round)
+          ? { ...x, roundDisabled: enabled ? undefined : true }
+          : x,
+      ),
+    );
+  }
   function change(p: Question[], n = i) {
     P(p);
     I(n);
@@ -118,7 +162,19 @@ export function Editor({ socket }: { socket: Socket }) {
     M("Є незбережені зміни");
   }
   function set(field: string, value: unknown) {
-    change(pack.map((x, j) => (j === i ? { ...x, [field]: value } : x)));
+    change(
+      pack.map((x, j) =>
+        j !== i
+          ? x
+          : field === "round"
+            ? {
+                ...x,
+                round: Number(value),
+                roundDisabled: excluded.has(Number(value)) || undefined,
+              }
+            : { ...x, [field]: value },
+      ),
+    );
   }
   function shift(step: number) {
     const a = [...pack];
@@ -129,11 +185,71 @@ export function Editor({ socket }: { socket: Socket }) {
   return (
     <div className="stack">
       <div className="row">
+        <button onClick={() => request("party")}>Вечірка</button>
         <button onClick={() => request("demo")}>Демо</button>
         <button onClick={() => request("template")}>Шаблон · 55</button>
       </div>
       {q && (
         <>
+          <section className="selection stack" aria-label="Раунди гри">
+            <div className="spread">
+              <b>Раунди гри</b>
+              <span className="lime">
+                {selected} / {roundIds.length}
+              </span>
+            </div>
+            <div className="row">
+              <button onClick={() => selectRounds(roundIds, true)}>
+                Обрати всі
+              </button>
+              <button onClick={() => selectRounds(roundIds, false)}>
+                Зняти всі
+              </button>
+            </div>
+            {roundIds.map((id) => (
+              <label key={id} className="round-toggle">
+                <input
+                  type="checkbox"
+                  aria-label={rounds[id]}
+                  checked={!excluded.has(id)}
+                  onChange={(e) => selectRounds([id], e.target.checked)}
+                />
+                <span>{rounds[id]}</span>
+                <span className="muted">
+                  {readyQuestions.filter((x) => x.round === id).length}
+                </span>
+              </label>
+            ))}
+            {incomplete.length > 0 && (
+              <div className="muted">
+                Без готових завдань ·{" "}
+                {incomplete.map((id) => rounds[id]).join(", ")}
+              </div>
+            )}
+            {!selected && roundIds.length > 0 && (
+              <p>Оберіть хоча б один раунд.</p>
+            )}
+            {lobby ? (
+              <button
+                className="primary"
+                disabled={!selected}
+                onClick={() => request("apply")}
+              >
+                Застосувати в лобі
+              </button>
+            ) : (
+              <p>Змінити раунди гри можна в лобі.</p>
+            )}
+            <button onClick={() => request("save")}>
+              Зберегти й перевірити
+            </button>
+          </section>
+          {msg && (
+            <p className="editor-status" role="status">
+              {msg}
+            </p>
+          )}
+          <small>Завдання комплекту</small>
           {pack.some((x) => x.round === 7) && (
             <label>
               Замінити фінал
@@ -144,7 +260,14 @@ export function Editor({ socket }: { socket: Socket }) {
                   const chosen = finales[Number(e.target.value)];
                   if (chosen && target >= 0)
                     change(
-                      pack.map((x, j) => (j === target ? chosen : x)),
+                      pack.map((x, j) =>
+                        j === target
+                          ? {
+                              ...chosen,
+                              roundDisabled: excluded.has(7) || undefined,
+                            }
+                          : x,
+                      ),
                       target,
                     );
                 }}
@@ -163,7 +286,8 @@ export function Editor({ socket }: { socket: Socket }) {
           <select value={i} onChange={(e) => I(+e.target.value)}>
             {pack.map((x, j) => (
               <option key={j} value={j}>
-                {j + 1}. {rounds[x.round]} · {x.text || "Порожньо"}
+                {j + 1}. {excluded.has(x.round) ? "Вимкнено · " : ""}
+                {rounds[x.round]} · {x.text || "Порожньо"}
               </option>
             ))}
           </select>
@@ -288,10 +412,8 @@ export function Editor({ socket }: { socket: Socket }) {
               {q.answer} {q.artist} {q.genre}
             </p>
           </div>
-          <button onClick={() => request("save")}>Зберегти й перевірити</button>
-          <button className="primary" onClick={() => request("apply")}>
-            Застосувати в лобі
-          </button>
+
+          <button onClick={() => request("save")}>Зберегти зміни</button>
           <a
             download="chapati.json"
             href={
@@ -320,7 +442,7 @@ export function Editor({ socket }: { socket: Socket }) {
           </label>
         </>
       )}
-      <p>{msg}</p>
+
       {status.length > 0 && (
         <details>
           <summary>

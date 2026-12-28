@@ -823,3 +823,252 @@ body:has(.phone) {
     animation: appear 0.4s backwards;
   }
 }
+.selection {
+  padding: 3cqw;
+  border-radius: 4cqw;
+  background: #23232e;
+  font-size: 4.3cqw;
+}
+.round-toggle {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 48px;
+  padding: 8px 10px;
+  gap: 10px;
+  background: #30303e;
+  border-radius: 12px;
+  cursor: pointer;
+  line-height: 1.25;
+}
+.round-toggle input {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  accent-color: var(--lime);
+  margin: 0;
+  padding: 0;
+}
+.round-toggle:has(:checked) {
+  background: #402474;
+}
+.phone .selection button:disabled {
+  opacity: 0.5;
+}
+.duration,
+.choices > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2cqw;
+}
+.duration select {
+  width: 50%;
+  font-size: 4.2cqw;
+}
+.start-clock {
+  display: block;
+  font-size: 3.85cqw;
+  margin-top: 3px;
+}
+.choices {
+  display: grid;
+  gap: 5px;
+  font-size: 4.2cqw;
+}
+.choices > div {
+  background: #292936;
+  border-radius: 12px;
+  padding: 8px 10px;
+}
+.choices span {
+  text-align: right;
+  margin-left: auto;
+}
+.choices strong {
+  white-space: nowrap;
+}
+.incorrect {
+  color: var(--pink);
+}
+.clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.urgent {
+  color: var(--pink);
+}
+.time-bar {
+  height: 5px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #ffffff20;
+  margin-top: 8px;
+}
+.time-bar i {
+  display: block;
+  height: 100%;
+  background: var(--lime);
+  transform-origin: left;
+}
+.tv .time-bar {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.55vw;
+}
+.phone[data-quiz] {
+  gap: 2.4cqw;
+}
+.phone[data-quiz] h3 {
+  font-size: 6cqw;
+}
+.phone[data-quiz]:not(.player) {
+  font-size: 4.65cqw;
+}
+.phone[data-quiz]:not(.player) .box {
+  padding: 2.5cqw 3.5cqw;
+}
+.phone[data-quiz] .choices {
+  max-height: 30dvh;
+  overflow-y: auto;
+  gap: 4px;
+}
+.phone[data-quiz] .choices > div {
+  padding: 5px 9px;
+}
+.choices > div[data-recorded] {
+  border-left: 3px solid var(--lime);
+}
+.choices > div:has(.incorrect) {
+  border-color: var(--pink);
+}
+.accepted {
+  margin-top: 2cqw;
+}
+.accepted:before {
+  content: "✓ ";
+  font-weight: 800;
+}
+.personal-result {
+  display: grid;
+  gap: 6cqw;
+  margin: auto 0;
+  align-content: center;
+}
+.phone .personal-result h3 {
+  font-size: 11cqw;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .time-bar i {
+    animation: countdown linear forwards;
+  }
+  .score[data-earned],
+  .choices > div[data-recorded],
+  .accepted,
+  .personal-result {
+    animation: celebrate 0.38s ease-out;
+  }
+  .buzz:enabled {
+    animation: activate 0.22s ease-out;
+  }
+}
+@keyframes countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+@keyframes celebrate {
+  0% {
+    opacity: 0.55;
+    transform: translateY(4px);
+  }
+  55% {
+    transform: scale(1.025);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes activate {
+  from {
+    transform: scale(0.94);
+  }
+}
+.phone[data-quiz] .choices {
+  max-height: 34dvh;
+}
+.complete {
+  font-size: 4.1cqw;
+}
+.phone .show-count {
+  letter-spacing: 0.04em;
+  font-size: 3.6cqw;
+}
+.phone .roster div {
+  overflow-wrap: anywhere;
+}
+.phone input[type="file"] {
+  font-size: 4cqw;
+}
+button:disabled {
+  cursor: default;
+}
+button:disabled:hover {
+  filter: none;
+}
+.phone
+  button.primary:disabled:not(.buzz):not([aria-pressed]):not(.player button) {
+  opacity: 0.6;
+}
+.setup {
+  gap: 16px;
+  padding: 24px 18px;
+  font-size: 17px;
+}
+.setup h1 {
+  font-size: 6.5cqw;
+}
+.setup select {
+  margin-top: 5px;
+}
+.setup button {
+  min-height: 48px;
+}
+.setup .row button {
+  flex: 1;
+}
+.setup [aria-pressed="true"] {
+  background: #501baa;
+}
+.pair-card {
+  border-radius: 24px;
+  text-align: center;
+  padding: 18px;
+  background: radial-gradient(ellipse at 50% 40%, #501baa, #211933);
+}
+.pair-card img {
+  margin: 16px auto;
+  max-width: 100%;
+  border-radius: 14px;
+  display: block;
+}
+.pair-card h2 {
+  font-size: 20px;
+}
+.pair-card p {
+  overflow-wrap: anywhere;
+}
+.phone:has(.editor-status) {
+  overflow: clip;
+}
+.editor-status {
+  position: sticky;
+  top: max(6px, env(safe-area-inset-top));
+  z-index: 2;
+  background: #381a68;
+  color: #f6eeff;
+  padding: 12px;
+  font-size: 4.2cqw;
+  border-radius: 12px;
+  pointer-events: none;
+}

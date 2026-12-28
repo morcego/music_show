@@ -104,6 +104,10 @@ export const eligible = (g: Game, i: number) =>
     (i !== g.artist && (!team(g) || key(g, i) === key(g, g.artist))));
 export const captain = (g: Game, i: number) =>
   g.players.findIndex((_, j) => key(g, j) === key(g, i)) === i;
+// A lone artist can practice without gaining permission to buzz.
+const canOpen = (g: Game) =>
+  (g.pack[g.pos]?.round === 5 && g.players.length === 1 && g.artist === 0) ||
+  g.players.some((_, i) => eligible(g, i));
 const openPhase = (g: Game) =>
   (({ 5: "DRAW", 6: "VOTE", 7: "WAGER" }) as Record<number, string>)[
     g.pack[g.pos].round
@@ -350,6 +354,7 @@ export function act(g: Game, r: Role, c: Command) {
           "WAGER",
           "ANSWER",
           "CHECK",
+          "BETLOCK",
         );
         if (v === true) while (g.pack[g.pos + 1]?.round === round) g.pos++;
         next();
@@ -395,8 +400,13 @@ export function act(g: Game, r: Role, c: Command) {
         break;
       case "open":
         at("READY", "LOCKED");
-        check(g.players.some((_, i) => eligible(g, i)));
-        g.left ||= defaultTime(round);
+        check(canOpen(g));
+        if (v != null) {
+          check(round !== 5);
+          g.left = z.int().min(5).max(180).parse(v) * 1000;
+          g.duration = g.left;
+        }
+        if (!g.left) g.duration = g.left = defaultTime(round);
         phase(g, openPhase(g));
         break;
       case "timeout":
@@ -443,7 +453,7 @@ export function act(g: Game, r: Role, c: Command) {
       case "answers":
         at("WAGER", "BETLOCK");
         freeze(g);
-        g.left = 45000;
+        g.duration = g.left = 45000;
         phase(g, "ANSWER");
         break;
       case "verdict": {
@@ -599,7 +609,7 @@ export function view(g: Game, r: Role) {
       q?.round === 6
         ? players.filter((x) => x.key !== players[g.artist]?.key).length
         : rows.length,
-    canOpen: g.players.some((_, i) => eligible(g, i)),
+    canOpen: canOpen(g),
     number: g.pack.slice(0, g.pos + 1).filter((x) => x.round === q?.round)
       .length,
     total: g.pack.filter((x) => x.round === q?.round).length,
@@ -634,6 +644,24 @@ export function view(g: Game, r: Role) {
     captain: me >= 0 && captain(g, me),
     allowed: me >= 0 && eligible(g, me),
     choice: g.choices[k],
+    choiceCorrect:
+      show && isChoice(q?.round) && k in g.choices
+        ? q.options![g.choices[k]] === q.answer
+        : undefined,
+    choiceReport:
+      host && isChoice(q?.round)
+        ? rows.map((row) => {
+            const option = g.choices[row.key];
+            const answer =
+              option === undefined ? undefined : q.options?.[option];
+            return {
+              name: row.name,
+              answer,
+              correct: answer !== undefined && answer === q.answer,
+              delta: row.delta,
+            };
+          })
+        : undefined,
     vote: g.votes[me],
     bet: me >= 0 && captain(g, me) ? g.bets[k] : undefined,
     submitted: k in g.answers,
@@ -660,6 +688,7 @@ export function view(g: Game, r: Role) {
     paused: g.paused,
     left: g.due ? g.due - Date.now() : g.left,
     running: !!g.due,
+    duration: g.duration,
     winner: g.winner,
     blocked: g.blocked,
     // Round IDs select mechanics. The host can reorder the actual show.

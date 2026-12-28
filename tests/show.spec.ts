@@ -50,10 +50,7 @@ async function page(b: Browser, path: string, width = 390, height = 844) {
 async function hostPage(b: Browser) {
   const h = await page(b, "/setup");
   await expect(h.locator("img")).toBeVisible();
-  const pair = await h.evaluate(async () => {
-    const res = await (await fetch("/api/setup")).json();
-    return res.qr;
-  });
+  const pair = (await h.locator("img").getAttribute("src"))!;
   const url = await decode(pair);
   await h.goto("/host#" + url.split("#")[1]);
   await expect(h.getByText("Пульт")).toBeVisible();
@@ -439,4 +436,206 @@ test("Ва-банк · заміна тільки фінального питан
   await expect(tv.getByText("Олександр Пономарьов")).toBeVisible();
   await expect(tv.locator(".score[data-final]")).toHaveCount(1);
   await Promise.all([player.close(), tv.close(), h.close()]);
+});
+test("Android · малювання пальцем без інших гравців", async ({ browser }) => {
+  const h = await hostPage(browser),
+    artist = await page(browser, "/play", 360, 740),
+    tv = await page(browser, "/tv", 1280, 720);
+  await artist.locator("input").fill("Оля");
+  await click(artist, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Намалюю тобі зорі");
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await expect(artist.getByText(/Ведучий має натиснути/)).toBeVisible();
+  await click(h, "Почати малювання");
+  const canvas = artist.locator("canvas:not(.board)");
+  await expect(canvas).toBeVisible();
+  const r = (await canvas.boundingBox())!;
+  const cdp = await artist.context().newCDPSession(artist);
+  for (let i = 0; i < 12; i++) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: i === 0 ? "touchStart" : "touchMove",
+      touchPoints: [{ x: r.x + 20 + i * 15, y: r.y + 20 + i * 7 }],
+    });
+  }
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  const ink = (p: Page) =>
+    p.locator("canvas").evaluate((c: HTMLCanvasElement) =>
+      c
+        .getContext("2d")!
+        .getImageData(0, 0, c.width, c.height)
+        .data.some((x) => x > 0),
+    );
+  await expect.poll(() => ink(artist)).toBe(true);
+  await expect.poll(() => ink(tv)).toBe(true);
+  expect(saved().live.strokes[0].length).toBeGreaterThan(3);
+  await capture(artist, "android-draw");
+  await click(artist, "Назад");
+  await expect.poll(() => ink(tv)).toBe(false);
+  await artist.touchscreen.tap(r.x + 50, r.y + 50);
+  await expect.poll(() => ink(tv)).toBe(true);
+  await click(artist, "Очистити");
+  await expect.poll(() => ink(artist)).toBe(false);
+  await Promise.all([artist.close(), h.close(), tv.close()]);
+});
+
+test("Вибір раундів · збереження, пропуск, повернення", async ({ browser }) => {
+  const h = await hostPage(browser),
+    player = await page(browser, "/play");
+  await player.locator("input").fill("Ліля");
+  await click(player, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  await click(h, "Вечірка");
+  const toggles = h.getByRole("checkbox");
+  await expect(toggles).toHaveCount(5);
+  await click(h, "Зняти всі");
+  await expect(h.getByText("Застосувати в лобі")).toBeDisabled();
+  await h.getByRole("checkbox", { name: "А можна людською мовою?" }).check();
+  await h.getByRole("checkbox", { name: "Справжня пісня чи ChatGPT?" }).check();
+  await h.locator(".selection").screenshot({ path: ".cache/selection.png" });
+  await click(h, "Застосувати в лобі");
+  await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
+  expect(saved().draft).toHaveLength(76);
+  expect([
+    ...new Set(saved().live.pack.map((q: { round: number }) => q.round)),
+  ]).toEqual([3, 8]);
+  expect(saved().live.pack).toHaveLength(24);
+  await h.reload();
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  await expect(h.locator(".round-toggle input:checked")).toHaveCount(2);
+  await click(h, "Обрати всі");
+  await click(h, "Зберегти й перевірити");
+  await expect(h.getByText("Чернетку збережено")).toBeVisible();
+  expect(
+    saved().draft.every((q: { roundDisabled?: boolean }) => !q.roundDisabled),
+  ).toBe(true);
+  expect(saved().live.pack).toHaveLength(24);
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await expect.poll(() => saved().live.pos).toBe(0);
+  await click(h, "Керування");
+  await click(h, "Пропустити раунд");
+  await expect.poll(() => saved().live.pos).toBe(12);
+  await click(h, "Пропустити раунд");
+  await expect.poll(() => saved().live.phase).toBe("FINISHED");
+  await Promise.all([player.close(), h.close()]);
+});
+test("Таймер і результати «Музичних фактів» на пульті", async ({ browser }) => {
+  const h = await hostPage(browser),
+    p = await page(browser, "/play", 360, 740);
+  await p.locator("input").fill("Оля");
+  await click(p, "Увійти →");
+  await click(h, "Почати гру →");
+  await expect(p.getByText(/поки ведучий/)).toBeVisible();
+  await expect(p.getByText("Зросте вдвічі")).toBeDisabled();
+  await h.getByLabel("Тривалість").selectOption("5");
+  await capture(h, "quiz-ready");
+  await click(h, "▶ Запустити таймер · 5 с");
+  await expect(h.getByText(/Прийом відкрито · 5 с/)).toBeVisible();
+  await click(p, "Зросте вдвічі");
+  await expect(h.locator(".choices")).toContainText("Оля");
+  await expect(h.locator(".choices")).toContainText("✓ Зросте вдвічі");
+  await expect(p.getByText("Відповідь прийнято")).toBeVisible();
+  await capture(h, "quiz-open");
+  await expect(h.getByText("Час вийшов")).toBeVisible({ timeout: 6500 });
+  await click(h, "Розкрити відповідь");
+  await expect(h.locator(".choices")).toContainText("+1 б.");
+  await Promise.all([h.close(), p.close()]);
+});
+for (const count of [2, 3, 4, 5, 6])
+  test(
+    "Мала група · " + count + " гравців, пауза, повернення, результати",
+    async ({ browser }) => {
+      const h = await hostPage(browser),
+        tv = await page(browser, "/tv", 1280, 720);
+      await h.setViewportSize({ width: 360, height: 740 });
+      await click(tv, "Увімкнути звук і повний екран");
+      const players = await Promise.all(
+        Array.from({ length: count }, async (_, i) => {
+          const p = await page(browser, "/play", 360, 740);
+          await p
+            .locator("input")
+            .fill(
+              [
+                "Олександра",
+                "Ярослав",
+                "Катерина",
+                "Макс",
+                "Володимир",
+                "Тетяна",
+              ][i],
+            );
+          await p.getByText("Увійти →").click();
+          await expect(p.getByText("Ти у грі!")).toBeVisible();
+          return p;
+        }),
+      );
+      await expect(h.getByText("Лобі · " + count + "/7")).toBeVisible();
+      await click(h, "Кожен за себе ⇄");
+      await expect(h.getByText("Почати гру →")).toBeDisabled();
+      await click(h, "Команди 3 + 4 ⇄");
+      await click(h, "Почати гру →");
+      await click(h, "Відкрити прийом");
+      await click(h, "Ⅱ Пауза");
+      await expect(players[0].getByText("Пауза")).toBeVisible();
+      const left = saved().live.left;
+      await h.reload();
+      await click(h, "Продовжити");
+      await expect.poll(() => saved().live.paused).toBe(false);
+      expect(saved().live.due - Date.now()).toBeLessThanOrEqual(left);
+      await Promise.all(
+        players.map((p, i) =>
+          click(p, i % 2 ? "Зменшиться вдвічі" : "Зросте вдвічі"),
+        ),
+      );
+      await expect(h.locator(".choices [data-recorded]")).toHaveCount(count);
+      await players[0].reload();
+      await expect(players[0].getByText("Відповідь прийнято")).toBeVisible();
+      await expect(players[0].getByText("Зменшиться вдвічі")).toBeDisabled();
+      await expect(h.getByText(/Усі відповіли/)).toBeInViewport({ ratio: 1 });
+      await capture(h, "quiz-" + count);
+      await capture(players[1], "answer-" + count);
+      await expect(h.getByText("Розкрити відповідь")).toBeInViewport({
+        ratio: 1,
+      });
+      await click(h, "Розкрити відповідь");
+      await expect(players[1].getByText("✕ Не вгадали")).toBeVisible();
+      await expect(players[0].getByText("✓ Правильно")).toBeVisible();
+      await expect(
+        h.locator(".choices strong", { hasText: "+1 б." }),
+      ).toHaveCount(Math.ceil(count / 2));
+      await capture(players[1], "miss-" + count);
+      await capture(tv, "tvReveal-" + count);
+      await click(h, "Далі →");
+      await expect(
+        players[1].getByText(Math.ceil(count / 2) + 1 + " місце"),
+      ).toBeVisible();
+      await Promise.all([...players, tv, h].map((p) => p.close()));
+    },
+  );
+test("Приватний QR одноразовий, гостьовий код відкриває лише гру", async ({
+  browser,
+}) => {
+  const setup = await page(browser, "/setup", 1280, 720);
+  const code = setup.locator("img");
+  const privateLink = await decode((await code.getAttribute("src"))!);
+  await click(setup, "Гості");
+  const guestLink = await decode((await code.getAttribute("src"))!);
+  expect(guestLink).toBe(privateLink.split("/host#")[0] + "/play");
+  await capture(setup, "public-qr");
+  const entry = "/host#" + privateLink.split("#")[1];
+  const h = await page(browser, entry);
+  await expect(h.getByText("Пульт")).toBeVisible();
+  const rejected = await page(browser, entry);
+  await expect(rejected.locator(".notice")).toContainText("Відскануйте");
+  await expect(rejected.getByText("Пульт")).toHaveCount(0);
+  await h.reload();
+  await expect(h.getByText("Пульт")).toBeVisible();
+  await Promise.all([h.close(), setup.close(), rejected.close()]);
 });

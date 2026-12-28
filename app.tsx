@@ -49,7 +49,7 @@ let state: State,
 let report = (s: string) => {};
 function send(op: string, value?: unknown) {
   if (!socket.connected) return report("Немає зв’язку");
-  if (op !== "stroke") {
+  if (op !== "stroke" && host && !asPlayer) {
     if (Date.now() - last < 350) return;
     last = Date.now();
   }
@@ -79,35 +79,73 @@ function send(op: string, value?: unknown) {
   );
 }
 function Setup() {
+  const [guest, showGuest] = useState(false);
+  const [error, setError] = useState(false);
   const [data, set] = useState<{
     ips: string[];
     ip: string;
     url: string;
     qr: string;
+    guestQR: string;
   }>();
   const fetchIp = (ip?: string) =>
     fetch("/api/setup", ip ? { method: "POST", headers: { "X-IP": ip } } : {})
       .then((r) => r.json())
-      .then(set);
+      .then(async (data) => {
+        const guestQR = await QR.toDataURL(data.url + "/play", { width: 512 });
+        set({ ...data, guestQR });
+        setError(false);
+      })
+      .catch(() => setError(true));
   useEffect(() => {
     fetchIp();
   }, []);
-  return (
+  return error ? (
+    <main>
+      Налаштування недоступні. Відкрийте /setup на комп’ютері з грою.
+      <button onClick={() => fetchIp()}>Повторити</button>
+    </main>
+  ) : (
     data && (
-      <main>
+      <main className="setup">
         <h1>
           Чапаті <span>MusicFest ’27</span>
         </h1>
-        <p>Мережа Mac</p>
-        <select value={data.ip} onChange={(e) => fetchIp(e.target.value)}>
-          {data.ips.map((ip) => (
-            <option key={ip}>{ip}</option>
-          ))}
-        </select>
-        <h2>Приватний вхід ведучого</h2>
-        <p>Відскануйте один раз з iPhone. Не показуйте цей код гостям.</p>
-        <img width="260" src={data.qr} />
-        <p>Для гостей · {data.url}/play</p>
+        <label>
+          Мережа комп’ютера
+          <select value={data.ip} onChange={(e) => fetchIp(e.target.value)}>
+            {data.ips.map((ip) => (
+              <option key={ip}>{ip}</option>
+            ))}
+          </select>
+        </label>
+        {data.ip === "127.0.0.1" && (
+          <p className="incorrect">
+            Ця адреса працює лише на комп’ютері. Для телефонів виберіть адресу
+            Wi-Fi.
+          </p>
+        )}
+        <div className="row">
+          <button aria-pressed={!guest} onClick={() => showGuest(false)}>
+            Ведучий
+          </button>
+          <button aria-pressed={guest} onClick={() => showGuest(true)}>
+            Гості
+          </button>
+        </div>
+        <div className="pair-card">
+          <h2>{guest ? "Приєднатися до гри" : "Приватний вхід ведучого"}</h2>
+          <img
+            width="260"
+            alt={guest ? "QR для гостей" : "Приватний QR"}
+            src={guest ? data.guestQR : data.qr}
+          />
+          <p>
+            {guest
+              ? data.url + "/play"
+              : "Відскануйте один раз із телефона. Не показуйте цей код гостям."}
+          </p>
+        </div>
         <button className="primary" onClick={() => (location.href = "/tv")}>
           Відкрити телевізор →
         </button>
@@ -155,6 +193,8 @@ function Join() {
         {colors.map((c, i) => (
           <button
             key={i}
+            aria-label={"Колір " + (i + 1)}
+            aria-pressed={i === color}
             style={{ background: c, color: "#111" }}
             onClick={() => C(i)}
           >
@@ -177,6 +217,7 @@ function Join() {
       <div className="bottom">
         <button
           className="primary"
+          disabled={!name.trim() || !socket.connected}
           onClick={() => hello({ name, color, avatar })}
         >
           Увійти →
@@ -195,7 +236,12 @@ function Clock({ v }: { v: State }) {
       return () => clearInterval(t);
     }
   }, [v]);
-  return <> {Math.max(0, Math.ceil(left / 1000))} с</>;
+  const seconds = Math.max(0, Math.ceil(left / 1000));
+  return (
+    <span className={seconds <= 5 ? "clock urgent" : "clock"} role="timer">
+      {seconds} с
+    </span>
+  );
 }
 const title = (v: State) => v.players[v.winner]?.name;
 function Headline({ text = "" }: { text?: string }) {
@@ -273,6 +319,7 @@ function TV({ v }: { v: State }) {
           )}
         </span>
       </div>
+      {v.running && <TimeBar v={v} />}
       <div className="record" />
       <div className="star">✦</div>
       {lobby && v.teams && (
@@ -464,6 +511,7 @@ function TV({ v }: { v: State }) {
                 finalReveal ? { animationDelay: index * 0.65 + "s" } : undefined
               }
               data-final={finalReveal || undefined}
+              data-earned={(show && x.delta > 0 && !finalReveal) || undefined}
               className={"score " + (buzz && x.name === name ? "hot" : "")}
             >
               {x.name}
@@ -497,6 +545,59 @@ function TV({ v }: { v: State }) {
         </button>
       )}
     </div>
+  );
+}
+function TimeBar({ v }: { v: State }) {
+  return (
+    <div className="time-bar" aria-hidden="true">
+      <i
+        key={v.questionInstanceId + v.phase + v.revision + v.left}
+        style={{
+          width: Math.max(0, Math.min(100, (100 * v.left) / v.duration)) + "%",
+          animationDuration: Math.max(0, v.left) + "ms",
+        }}
+      />
+    </div>
+  );
+}
+function StartTimer({ v }: { v: State }) {
+  const [seconds, setSeconds] = useState("");
+  if (v.round === 5) return B("Почати малювання", "open", null, "primary");
+  const label =
+    v.round === 7
+      ? "Відкрити ставки"
+      : v.round === 6
+        ? "Голосувати"
+        : "Відкрити прийом";
+  const remaining = Math.ceil(v.left / 1000) || (v.round === 8 ? 20 : 30);
+  return (
+    <>
+      <label className="duration">
+        Тривалість
+        <select value={seconds} onChange={(e) => setSeconds(e.target.value)}>
+          <option value="">
+            {remaining} с
+            {v.phase === "LOCKED" && v.left > 0 ? " · залишок" : ""}
+          </option>
+          {Array.from({ length: 176 }, (_, i) => i + 5)
+            .filter((n) => n !== remaining || v.phase === "LOCKED")
+            .map((n) => (
+              <option key={n} value={n}>
+                {n} с
+              </option>
+            ))}
+        </select>
+      </label>
+      <button
+        className="primary"
+        onClick={() => send("open", seconds ? Number(seconds) : null)}
+      >
+        <span>{label}</span>
+        <span className="start-clock">
+          ▶ Запустити таймер · {seconds || remaining} с
+        </span>
+      </button>
+    </>
   );
 }
 function Host({ v }: { v: State }) {
@@ -554,6 +655,40 @@ function Host({ v }: { v: State }) {
           Прийнято · {v.amount}/{v.rows.length}
         </p>
       )}
+      {v.choiceReport && !rank && p !== "READY" && (
+        <div className="choices" aria-live="polite">
+          {v.choiceReport.map((x) => (
+            <div key={x.name} data-recorded={x.answer ? true : undefined}>
+              <b>{x.name}</b>{" "}
+              <span
+                className={
+                  x.answer ? (x.correct ? "lime" : "incorrect") : "muted"
+                }
+              >
+                {x.answer
+                  ? (x.correct ? "✓ " : "✕ ") + x.answer
+                  : p === "OPEN"
+                    ? "Чекаємо…"
+                    : "Без відповіді"}
+              </span>
+              {p === "REVEALED" && (
+                <strong>
+                  {x.delta > 0 ? "+" : ""}
+                  {x.delta} б.
+                </strong>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {v.options && p === "OPEN" && !v.paused && v.amount === v.target && (
+        <p role="status" className="lime complete">
+          Усі відповіли. Розкрийте відповідь, щоб нарахувати бали.
+        </p>
+      )}
+      {p === "LOCKED" && !v.paused && (
+        <p className="lime">{v.left > 0 ? "Прийом закрито" : "Час вийшов"}</p>
+      )}
       {[2, 4].includes(v.round) && ["OPEN", "READY", "LOCKED"].includes(p) && (
         <>
           <small>Тривалість</small>
@@ -565,10 +700,21 @@ function Host({ v }: { v: State }) {
         </>
       )}
       {lobby && (
+        <small className="show-count">
+          Раундів · {v.stageCount}　Завдань · {v.count}
+        </small>
+      )}
+      {lobby && (
         <div className="roster">
           {v.players.map((x, i) => (
             <div key={i}>
-              {v.online[i] ? "●" : "○"} {x.name} {v.teams && v.groups[x.team]}{" "}
+              <span
+                className={v.online[i] ? "lime" : "incorrect"}
+                aria-label={v.online[i] ? "На зв’язку" : "Поза мережею"}
+              >
+                {v.online[i] ? "●" : "○"}
+              </span>{" "}
+              {x.name} {v.teams && v.groups[x.team]}{" "}
               {v.teams && v.players.findIndex((y) => y.team === x.team) === i
                 ? "★"
                 : ""}
@@ -602,9 +748,15 @@ function Host({ v }: { v: State }) {
         </button>
       )}
       {v.running && (
-        <div className="lime">
+        <div className="live-time lime">
           ● Прийом відкрито · <Clock v={v} />
+          <TimeBar v={v} />
         </div>
+      )}
+      {lobby && v.teams && v.players.length !== 7 && (
+        <p className="muted">
+          Для команд потрібно 7 гравців. Зараз можна почати в особистому режимі.
+        </p>
       )}
       {lobby && v.teams && (
         <details>
@@ -684,6 +836,16 @@ function Host({ v }: { v: State }) {
       <details>
         <summary>Керування</summary>
         <div className="stack">
+          <button onClick={() => Edit(!edit)}>Редактор завдань</button>
+          {edit && (
+            <Editor
+              key={v.sessionId}
+              socket={socket}
+              lobby={lobby}
+              sessionId={v.sessionId}
+              revision={v.revision}
+            />
+          )}
           {(lobby || p === "STANDINGS") && (
             <>
               {(!v.teams || v.temporary > 0) &&
@@ -701,24 +863,13 @@ function Host({ v }: { v: State }) {
                       : "На раунд у команди"}
                   </button>
                 )}
-              Наступний раунд
+              {v.rounds.some((n) => n !== 7) && (
+                <small>Поставити наступним</small>
+              )}
               {v.rounds
                 .filter((n) => n !== 7)
                 .map((n) => B(rounds[n], "order", n))}
             </>
-          )}
-          {["READY", "LOCKED"].includes(p) && v.round !== 5 && (
-            <button
-              onClick={() => {
-                const seconds = prompt(
-                  "Час на завдання, від 5 до 180 с",
-                  String(Math.ceil(v.left / 1000)),
-                );
-                if (seconds) send("timer", Number(seconds));
-              }}
-            >
-              Таймер · {Math.ceil(v.left / 1000)} с
-            </button>
           )}
           {!lobby && !rank && (
             <>
@@ -761,8 +912,7 @@ function Host({ v }: { v: State }) {
               ))}
             </div>
           </details>
-          <button onClick={() => Edit(!edit)}>Редактор завдань</button>
-          {edit && <Editor socket={socket} />}
+
           {B("Скасувати бали", "undo")}
           {v.rows.map((x) => (
             <div key={x.key} className="row">
@@ -827,20 +977,9 @@ function Host({ v }: { v: State }) {
                   </div>
                 </div>
               ))}
-            {["READY", "LOCKED"].includes(p) &&
-              v.canOpen &&
-              B(
-                v.round === 7
-                  ? "Відкрити ставки"
-                  : v.round === 6
-                    ? "Голосувати"
-                    : v.round === 5
-                      ? "Почати малювання"
-                      : "Відкрити прийом",
-                "open",
-                null,
-                "primary",
-              )}
+            {["READY", "LOCKED"].includes(p) && v.canOpen && (
+              <StartTimer key={v.questionInstanceId + p} v={v} />
+            )}
             {p === "BUZZED" && (
               <>
                 {[3, 4].includes(v.round) ? (
@@ -863,7 +1002,9 @@ function Host({ v }: { v: State }) {
                 {B("Зняти блокування", "release")}
               </>
             )}
-            {p === "OPEN" && B("Закрити прийом", "lock")}
+            {p === "OPEN" &&
+              (!v.options || v.amount < v.target) &&
+              B("Закрити прийом", "lock")}
             {(p === "CHECK" ||
               (v.round !== 7 &&
                 ["OPEN", "READY", "LOCKED", "BUZZED", "DRAW", "VOTE"].includes(
@@ -923,8 +1064,29 @@ function Player({ v }: { v: State }) {
       </div>
       {p === "READY" && v.round <= 4 && v.joker && B("Джокер ×2", "joker")}
       {v.double && <small>×2</small>}
-      {v.paused ||
-      ["LOBBY", "STANDINGS", "FINISHED", "REVEALED"].includes(p) ? (
+      {p === "REVEALED" && v.options && !v.paused ? (
+        <div className="personal-result" role="status">
+          <small className={v.choiceCorrect ? "lime" : "incorrect"}>
+            {v.choice === undefined
+              ? "Без відповіді"
+              : v.choiceCorrect
+                ? "✓ Правильно"
+                : "✕ Не вгадали"}
+          </small>
+          <h3>
+            {row.delta > 0 ? "+" : ""}
+            {row.delta} б.
+          </h3>
+          <div className="box">
+            <small>Правильна відповідь</small>
+            <b>{v.answer}</b>
+          </div>
+          {v.choice !== undefined && !v.choiceCorrect && (
+            <p>Ваш варіант · {v.options[v.choice]}</p>
+          )}
+        </div>
+      ) : v.paused ||
+        ["LOBBY", "STANDINGS", "FINISHED", "REVEALED"].includes(p) ? (
         <>
           <h3 style={{ margin: "auto" }}>
             {v.paused
@@ -952,18 +1114,38 @@ function Player({ v }: { v: State }) {
           <h3 className={v.round === 8 ? "song-artist" : undefined}>
             {v.text}
           </h3>
-          {v.captain
-            ? v.options?.map((x, i) =>
-                B(
-                  x,
-                  "choice",
-                  i,
-                  v.choice === i ? "primary" : "flat",
-                  p !== "OPEN" || v.choice !== undefined,
-                ),
-              )
-            : "Відповідає капітан"}
-          {v.choice !== undefined && "Прийнято"}
+          {v.captain ? (
+            v.options?.map((x, i) =>
+              B(
+                x,
+                "choice",
+                i,
+                v.choice === i ? "primary" : "flat",
+                p !== "OPEN" || v.choice !== undefined,
+              ),
+            )
+          ) : (
+            <p>
+              Відповідає капітан ·{" "}
+              {v.players.find((player) => player.key === x.key)?.name}
+            </p>
+          )}
+          <p
+            role="status"
+            className={v.choice !== undefined ? "lime accepted" : "lime"}
+          >
+            {v.choice !== undefined ? (
+              "Відповідь прийнято"
+            ) : p === "READY" ? (
+              "Чекаємо, поки ведучий відкриє прийом"
+            ) : p === "OPEN" ? (
+              <>
+                Залишилось · <Clock v={v} />
+              </>
+            ) : (
+              "Прийом закрито"
+            )}
+          </p>
         </>
       ) : v.round === 7 ? (
         <>
@@ -1005,11 +1187,26 @@ function Player({ v }: { v: State }) {
         <>
           <small>Намалюй пісню</small>
           <h3>{v.answer}</h3>
+          <p role="status" className="lime">
+            {p === "DRAW" ? (
+              <>
+                Малюй пальцем · <Clock v={v} />
+              </>
+            ) : p === "READY" ? (
+              "Ведучий має натиснути «Почати малювання»"
+            ) : p === "BUZZED" ? (
+              "Гравець відповідає. Малювання на паузі."
+            ) : (
+              "Малювання зупинено"
+            )}
+          </p>
           <Canvas lines={v.strokes} send={p === "DRAW" ? send : undefined} />
-          <div className="bottom">
-            {B("Назад", "erase", false)}
-            {B("Очистити", "erase", true)}
-          </div>
+          {p === "DRAW" && (
+            <div className="bottom">
+              {B("Назад", "erase", false)}
+              {B("Очистити", "erase", true)}
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1053,7 +1250,14 @@ function App() {
       O(true);
       if (host || tv || localStorage[role]) hello();
     });
-    socket.on("disconnect", () => O(false));
+    socket.on("disconnect", (reason) => {
+      if (reason === "io server disconnect") {
+        set(undefined);
+        localStorage.removeItem(role);
+        O(true);
+        E("Пульт під’єднано на іншому пристрої");
+      } else O(false);
+    });
     socket.on("waiting", () => W(true));
     socket.on("state", (s) => {
       W(false);
@@ -1079,7 +1283,13 @@ function App() {
       {tv ? (
         v && <TV v={v} />
       ) : (
-        <div className={"phone " + (!host || asPlayer ? "player" : "")}>
+        <div
+          className={"phone " + (!host || asPlayer ? "player" : "")}
+          data-quiz={
+            (v?.options && !["STANDINGS", "FINISHED"].includes(v.phase)) ||
+            undefined
+          }
+        >
           {v?.demo && <small className="lime">● Репетиція</small>}
           {waiting ? (
             <h3>РЕПЕТИЦІЯ · Чекаємо на повернення до гри</h3>

@@ -209,3 +209,58 @@ test("Тривалість фрагмента та частковий бал", (
   cmd("judge", 2);
   assert.equal(g.points[0], 2);
 });
+test("Художник може малювати наодинці, але не може відповідати", () => {
+  const { g, cmd } = session(5);
+  g.players.length = 1;
+  cmd("advance");
+  assert.equal(view(g, "host").canOpen, true);
+  cmd("open");
+  cmd(
+    "stroke",
+    [
+      true,
+      [
+        [0.1, 0.2],
+        [0.4, 0.7],
+      ],
+    ],
+    0,
+  );
+  assert.equal(view(g, "tv").strokes[0].length, 2);
+  assert.throws(() => cmd("buzz", null, 0));
+});
+test("Вимкнені раунди не потрапляють у гру, порожню гру заборонено", async () => {
+  const { playablePack, packSchema } = await import("../content.ts");
+  const draft = packSchema.parse(
+    demo.map((q) => ({ ...q, roundDisabled: q.round !== 6 })),
+  );
+  assert.deepEqual(
+    playablePack(draft).map((q) => q.round),
+    [6, 6],
+  );
+  assert.equal(draft.length, 8);
+  assert.throws(() =>
+    playablePack(draft.map((q) => ({ ...q, roundDisabled: true }))),
+  );
+  assert.throws(() => playablePack([demo[7], demo[0]]));
+});
+test("Лише пульт бачить індивідуальні відповіді й результат", () => {
+  const { g, cmd } = session(1, true);
+  cmd("advance");
+  assert.throws(() => cmd("open", 4));
+  cmd("open", 15);
+  assert.equal(g.duration, 15000);
+  cmd("choice", 0, 0);
+  cmd("choice", 1, 3);
+  assert(!view(g, "tv").choiceReport);
+  assert(!view(g, 0).choiceReport);
+  assert.deepEqual(
+    view(g, "host").choiceReport?.map((x) => x.correct),
+    [true, false],
+  );
+  cmd("reveal");
+  assert.deepEqual(
+    view(g, "host").choiceReport?.map((x) => x.delta),
+    [1, 0],
+  );
+});

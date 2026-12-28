@@ -1,3 +1,5 @@
+import { issue } from "./validation.ts";
+export { issue };
 import { z } from "zod";
 import { readFileSync, readdirSync, lstatSync } from "node:fs";
 const line = z.string().trim().max(120);
@@ -5,6 +7,7 @@ const file = line.refine((f) => !/[\\/]/.test(f) && !f.startsWith("."));
 export const schema = z
   .object({
     round: z.int().min(1).max(8),
+    roundDisabled: z.boolean().optional(),
     text: line,
     category: z.string().trim().max(48).optional(),
     answer: line,
@@ -32,6 +35,7 @@ function loadPack(file: string): Question[] {
   }
 }
 export const finales = loadPack("packs/finales.json");
+export const party = loadPack("packs/party.json");
 export const demo = loadPack("packs/demo.json");
 export const template = loadPack("packs/template.json");
 export const files = () =>
@@ -41,20 +45,6 @@ export const files = () =>
       /\.(mp3|wav|m4a|ogg|jpg|jpeg|png|webp)$/i.test(f) &&
       lstatSync("media/" + f).isFile(),
   );
-export function issue(q: Question) {
-  if (!q.text || (!q.answer && q.round !== 6)) return "Незаповнене завдання";
-  if (
-    (q.round === 1 || q.round === 8) &&
-    (!q.source ||
-      !q.options?.includes(q.answer) ||
-      new Set(q.options).size !== 4 ||
-      q.options.includes(""))
-  )
-    return "Потрібні джерело та 4 різні варіанти з відповіддю";
-  if ([3, 4].includes(q.round) && !q.artist) return "Вкажіть виконавця";
-  if ([4, 6].includes(q.round) && !q.genre) return "Вкажіть жанр";
-  return "";
-}
 export function ready(q: Question) {
   return (
     issue(q) ||
@@ -69,4 +59,17 @@ export function ready(q: Question) {
           ? "Зображення недоступне"
           : "Готово")
   );
+}
+
+// Keep the full draft for editing and JSON export. Only the pinned game is filtered.
+export function playablePack(pack: Question[]) {
+  const disabled = new Set(
+    pack.filter((q) => q.roundDisabled).map((q) => q.round),
+  );
+  const valid = pack.filter((q) => !disabled.has(q.round) && !issue(q));
+  if (!valid.length)
+    throw Error("Оберіть хоча б один раунд із заповненими завданнями");
+  if (valid.some((q, i) => q.round === 7 && i !== valid.length - 1))
+    throw Error("Ва-банк має бути один і останнім");
+  return structuredClone(valid);
 }
