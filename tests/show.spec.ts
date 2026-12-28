@@ -195,7 +195,7 @@ for (const teams of [false, true])
     await next();
     await click(h, "Відкрити прийом");
     await click(artist, "Я знаю!");
-    await click(h, "Так　+1");
+    await click(h, "+2");
     await next();
     await click(h, "Відкрити прийом");
     await click(other, "Я знаю!");
@@ -330,4 +330,33 @@ test("WebKit · iPhone", async () => {
   } finally {
     await b.close();
   }
+});
+
+test("Святковий комплект · другий раунд без аудіо", async ({ browser }) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1280, 720),
+    player = await page(browser, "/play");
+  await click(tv, "Увімкнути звук і повний екран");
+  await player.locator("input").fill("Гість");
+  await click(player, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  await h.locator("input[type=file]").setInputFiles("packs/party.json");
+  await expect(h.getByText("Чернетку збережено")).toBeVisible();
+  await click(h, "Застосувати в лобі");
+  await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await click(h, "Керування");
+  await click(h, "Пропустити раунд");
+  await click(h, "Керування");
+  await expect(tv.getByText(/Раунд 02/)).toBeVisible();
+  await expect(tv.getByText(/полімерних матеріалів/)).toBeVisible();
+  await expect(tv.getByText(/Barbie Girl/)).toHaveCount(0);
+  await click(h, "Відкрити прийом");
+  await click(player, "Я знаю!");
+  await click(h, "+2");
+  await expect(tv.getByText("Barbie Girl · Aqua")).toBeVisible();
+  expect(saved().live.points["0"]).toBe(2);
+  await Promise.all([player.close(), tv.close(), h.close()]);
 });
