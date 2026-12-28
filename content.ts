@@ -6,6 +6,7 @@ export const schema = z
   .object({
     round: z.int().min(1).max(8),
     text: line,
+    category: z.string().trim().max(48).optional(),
     answer: line,
     source: z.string().max(500).optional(),
     options: z.array(z.string().trim().max(90)).length(4).optional(),
@@ -30,6 +31,7 @@ function loadPack(file: string): Question[] {
     throw Error("Перевірте файл комплекту " + file);
   }
 }
+export const finales = loadPack("packs/finales.json");
 export const demo = loadPack("packs/demo.json");
 export const template = loadPack("packs/template.json");
 export const files = () =>

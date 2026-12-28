@@ -74,6 +74,7 @@ export function Canvas({
 }
 export function Editor({ socket }: { socket: Socket }) {
   const [pack, P] = useState<Question[]>([]),
+    [finales, setFinales] = useState<Question[]>([]),
     [list, L] = useState<string[]>([]),
     [status, S] = useState<string[]>([]),
     [i, I] = useState(0),
@@ -87,9 +88,11 @@ export function Editor({ socket }: { socket: Socket }) {
         error: string;
         pack: Question[];
         report: string[];
+        finales: Question[];
         files: string[];
       }) => {
         if (a.error) return M(a.error);
+        setFinales(a.finales);
         P(a.pack);
         S(a.report);
         L(a.files);
@@ -131,6 +134,32 @@ export function Editor({ socket }: { socket: Socket }) {
       </div>
       {q && (
         <>
+          {pack.some((x) => x.round === 7) && (
+            <label>
+              Замінити фінал
+              <select
+                value=""
+                onChange={(e) => {
+                  const target = pack.findIndex((x) => x.round === 7);
+                  const chosen = finales[Number(e.target.value)];
+                  if (chosen && target >= 0)
+                    change(
+                      pack.map((x, j) => (j === target ? chosen : x)),
+                      target,
+                    );
+                }}
+              >
+                <option value="" disabled>
+                  Оберіть категорію
+                </option>
+                {finales.map((x, j) => (
+                  <option key={j} value={j}>
+                    {x.category}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <select value={i} onChange={(e) => I(+e.target.value)}>
             {pack.map((x, j) => (
               <option key={j} value={j}>
@@ -192,6 +221,16 @@ export function Editor({ socket }: { socket: Socket }) {
               />
             </label>
           ))}
+          {q.round === 7 && (
+            <label>
+              Категорія до ставки
+              <input
+                maxLength={48}
+                value={q.category || ""}
+                onChange={(e) => set("category", e.target.value)}
+              />
+            </label>
+          )}
           {q.round === 8 && (
             <label>
               Оригінальна назва для розкриття

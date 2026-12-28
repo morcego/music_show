@@ -817,3 +817,9 @@ body:has(.phone) {
   line-height: 1.25;
   padding: 2.5cqw;
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .score[data-final] {
+    animation: appear 0.4s backwards;
+  }
+}

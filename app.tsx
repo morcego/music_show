@@ -234,6 +234,10 @@ function TV({ v }: { v: State }) {
   useEffect(() => {
     if (ready && !v.audio) socket.emit("audio", true);
   }, [ready, v.audio]);
+  const finalReveal = show && v.round === 7;
+  const scores = finalReveal
+    ? v.rows.toSorted((a, b) => a.points - a.delta - (b.points - b.delta))
+    : v.rows;
   const name = v.rows.find((x) => x.key === v.players[v.winner]?.key)?.name;
   return (
     <div className={v.round === 8 ? "tv song-quiz" : "tv"}>
@@ -423,13 +427,6 @@ function TV({ v }: { v: State }) {
                 {i + 1}. {x}
               </div>
             ))}
-          {show &&
-            v.results.map((x) => (
-              <span key={x.k}>
-                {v.rows.find((r) => r.key === x.k)?.name} {x.d > 0 ? "+" : ""}
-                {x.d}　
-              </span>
-            ))}
           {v.running && [1, 6, 7, 8].includes(v.round) && (
             <p className="lime">
               Прийнято · {v.amount}/{v.target}
@@ -460,12 +457,22 @@ function TV({ v }: { v: State }) {
         <div className="tag">Чапаті · MusicFest ’27</div>
       ) : (
         <div className="scores">
-          {v.rows.map((x) => (
+          {scores.map((x, index) => (
             <div
-              key={x.key}
+              key={(finalReveal ? "final-" : "") + x.key}
+              style={
+                finalReveal ? { animationDelay: index * 0.65 + "s" } : undefined
+              }
+              data-final={finalReveal || undefined}
               className={"score " + (buzz && x.name === name ? "hot" : "")}
             >
               {x.name}
+              {finalReveal && (
+                <div>
+                  {x.delta > 0 ? "+" : ""}
+                  {x.delta} б.
+                </div>
+              )}
               <b style={{ color: colors[x.color] }}>{x.points}</b>
             </div>
           ))}
@@ -526,7 +533,7 @@ function Host({ v }: { v: State }) {
       </h3>
       {!lobby && !rank && (
         <div className="box">
-          <small>Тільки тобі</small>
+          <small>Тільки тобі{v.category ? " · " + v.category : ""}</small>
           <b>{v.answer}</b>
         </div>
       )}

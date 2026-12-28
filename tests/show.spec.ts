@@ -396,3 +396,47 @@ test("Справжня пісня · довгі назви, прихований
   expect(saved().live.points["0"]).toBe(2);
   await Promise.all([player.close(), tv.close(), h.close()]);
 });
+
+test("Ва-банк · заміна тільки фінального питання та прихована ставка", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1280, 720),
+    player = await page(browser, "/play");
+  await click(tv, "Увімкнути звук і повний екран");
+  await player.locator("input").fill("Гість");
+  await click(player, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  await h.locator("input[type=file]").setInputFiles("packs/party.json");
+  await expect(h.getByText("Чернетку збережено")).toBeVisible();
+  await h
+    .getByLabel("Замінити фінал")
+    .selectOption({ label: "Україна на Євробаченні" });
+  await click(h, "Застосувати в лобі");
+  await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
+  expect(saved().live.pack).toHaveLength(47);
+  expect(saved().live.pack.at(-1).answer).toBe("Олександр Пономарьов");
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await click(h, "Керування");
+  for (let i = 0; i < 4; i++) await click(h, "Пропустити раунд");
+  await click(h, "Керування");
+  await click(h, "Відкрити ставки");
+  for (const p of [tv, player]) {
+    await expect(p.getByText("Україна на Євробаченні")).toBeVisible();
+    await expect(p.getByText(/Ризі|Пономарьов/)).toHaveCount(0);
+  }
+  await player.locator("input").fill("0");
+  await click(player, "Підтвердити");
+  await click(h, "Зафіксувати ставки → питання");
+  await expect(tv.getByText(/Ризі/)).toBeVisible();
+  await player.getByPlaceholder("Відповідь").fill("Пономарьов");
+  await click(player, "Підтвердити");
+  await click(h, "До перевірки");
+  await click(h, "Так");
+  await click(h, "Розкрити відповідь");
+  await expect(tv.getByText("Олександр Пономарьов")).toBeVisible();
+  await expect(tv.locator(".score[data-final]")).toHaveCount(1);
+  await Promise.all([player.close(), tv.close(), h.close()]);
+});

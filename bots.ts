@@ -94,7 +94,12 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
                 ? 5000
                 : 2700
               : 1450;
-        later(wait, () => {
+        // The TV reveal is staggered in real time, even at double speed.
+        const delayMs =
+          v.phase === "REVEALED" && v.round === 7
+            ? (1000 + v.rows.length * 650) * g.speed
+            : wait;
+        later(delayMs, () => {
           switch (v.phase) {
             case "LOBBY":
             case "STANDINGS":
