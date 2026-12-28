@@ -418,10 +418,12 @@ export function act(g: Game, r: Role, c: Command) {
       case "judge":
         at("BUZZED");
         if (v !== false) {
-          const d =
-            round === 4
-              ? z.int().min(1).max(3).parse(v)
-              : z.literal(true).parse(v) && price(g);
+          // Legacy hosts and rehearsal bots use true for a one-point answer.
+          let d: number = price(g);
+          if (round === 4) d = z.int().min(1).max(3).parse(v);
+          else if (round === 3 && v !== true)
+            d = z.int().min(1).max(2).parse(v);
+          else z.literal(true).parse(v);
           award(key(g, g.winner), d);
           if (round === 5 && !team(g)) award(key(g, g.artist), 1);
           g.attempts.at(-1)!.correct = true;
@@ -659,6 +661,9 @@ export function view(g: Game, r: Role) {
     running: !!g.due,
     winner: g.winner,
     blocked: g.blocked,
+    // Round IDs select mechanics. The host can reorder the actual show.
+    stage: new Set(g.pack.slice(0, g.pos + 1).map((item) => item.round)).size,
+    stageCount: new Set(g.pack.map((item) => item.round)).size,
     round: q?.round,
     text: secret && !host ? "Таємна ставка" : q?.text,
     answer:

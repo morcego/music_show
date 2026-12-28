@@ -254,8 +254,10 @@ function TV({ v }: { v: State }) {
                   : v.round === 5
                     ? "Малює " + v.players[v.artist]?.name
                     : "Раунд 0" +
-                      v.round +
-                      " / 07　•　" +
+                      v.stage +
+                      " / 0" +
+                      v.stageCount +
+                      "　•　" +
                       v.number +
                       " / " +
                       v.total}{" "}
@@ -359,9 +361,11 @@ function TV({ v }: { v: State }) {
                   ? v.round === 6
                     ? "Середня оцінка"
                     : "Правильна відповідь"
-                  : [2, 3].includes(v.round)
-                    ? "Вгадай пісню　/　" + v.price + " б."
-                    : rounds[v.round]}
+                  : v.round === 3
+                    ? rounds[3] + "　/　1–2 б."
+                    : v.round === 2
+                      ? "Вгадай пісню　/　" + v.price + " б."
+                      : rounds[v.round]}
           </div>
           <Headline
             text={
@@ -830,11 +834,17 @@ function Host({ v }: { v: State }) {
               )}
             {p === "BUZZED" && (
               <>
-                {v.round === 4 ? (
+                {[3, 4].includes(v.round) ? (
                   <>
-                    <small>Назва · Виконавець · Жанр</small>
+                    <small>
+                      {v.round === 3
+                        ? "Назва · Виконавець"
+                        : "Назва · Виконавець · Жанр"}
+                    </small>
                     <div className="row">
-                      {[1, 2, 3].map((n) => B("+" + n, "judge", n, "primary"))}
+                      {(v.round === 3 ? [1, 2] : [1, 2, 3]).map((n) =>
+                        B("+" + n, "judge", n, "primary"),
+                      )}
                     </div>
                   </>
                 ) : (
