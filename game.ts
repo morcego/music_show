@@ -108,14 +108,13 @@ const openPhase = (g: Game) =>
   (({ 5: "DRAW", 6: "VOTE", 7: "WAGER" }) as Record<number, string>)[
     g.pack[g.pos].round
   ] || "OPEN";
-export const price = (g: Game) =>
-  g.pack[g.pos]?.round === 2 && g.pack[g.pos].decrease
-    ? g.clip === 1
-      ? 3
-      : g.clip === 3
-        ? 2
-        : 1
-    : 1;
+export function price(g: Game) {
+  const q = g.pack[g.pos];
+  if (q?.round === 5) return 2;
+  if (q?.round === 2 && q.decrease)
+    return g.clip === 1 ? 3 : g.clip === 3 ? 2 : 1;
+  return 1;
+}
 export function awards(g: Game) {
   const a = g.attempts;
   const count = (i: number, miss = false) =>

@@ -114,7 +114,7 @@ test("Малювання, пауза, бали за малюнок", () => {
   cmd("pause");
   cmd("buzz", null, 4);
   cmd("judge", true);
-  assert.deepEqual(g.points, { 0: 1, 4: 1 });
+  assert.deepEqual(g.points, { 0: 1, 4: 2 });
 });
 test("Тимчасові команди та особистий рахунок", () => {
   const { g, cmd, start } = session(1);
@@ -191,7 +191,7 @@ test("Відлік, пропуск, повтор і відсутність ду�
   cmd("open");
   cmd("buzz", null, 2);
   cmd("judge", true);
-  assert.deepEqual(g.points, { 0: 1, 2: 1 });
+  assert.deepEqual(g.points, { 0: 1, 2: 2 });
 });
 test("Тривалість фрагмента та частковий бал", () => {
   for (const seconds of [1, 3, 5]) {

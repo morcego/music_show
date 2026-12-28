@@ -226,7 +226,7 @@ for (const teams of [false, true])
     expect(saved().live.strokes.length).toBe(1);
     await click(h, "Продовжити");
     await click(second, "Я знаю!");
-    await click(h, "Так　+1");
+    await click(h, "Так　+2");
     for (let i = 0; i < 2; i++) {
       await next();
       await click(h, "Голосувати");
