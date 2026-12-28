@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Browser } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 let proc: ChildProcess;
@@ -226,7 +226,7 @@ for (const teams of [false, true])
     expect(saved().live.strokes.length).toBe(1);
     await click(h, "Продовжити");
     await click(second, "Я знаю!");
-    await click(h, "Так　+1");
+    await click(h, "Так　+2");
     for (let i = 0; i < 2; i++) {
       await next();
       await click(h, "Голосувати");
@@ -358,5 +358,85 @@ test("Святковий комплект · другий раунд без ау
   await click(h, "+2");
   await expect(tv.getByText("Barbie Girl · Aqua")).toBeVisible();
   expect(saved().live.points["0"]).toBe(2);
+  await Promise.all([player.close(), tv.close(), h.close()]);
+});
+
+test("Справжня пісня · довгі назви, прихований оригінал і +2", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1280, 720),
+    player = await page(browser, "/play", 360, 740);
+  await click(tv, "Увімкнути звук і повний екран");
+  await player.locator("input").fill("Гість");
+  await click(player, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  const bank = JSON.parse(readFileSync("packs/real-or-ai-bank.json", "utf8"));
+  const q = bank.find((item: { text: string }) => item.text === "Pink Floyd");
+  await h.locator("input[type=file]").setInputFiles({
+    name: "quiz.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify([q])),
+  });
+  await expect(h.getByText("Чернетку збережено")).toBeVisible();
+  await click(h, "Застосувати в лобі");
+  await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await click(h, "Відкрити прийом");
+  await expect(tv.getByText("Pink Floyd")).toBeVisible();
+  await expect(tv.getByText(/Several Species/)).toHaveCount(0);
+  await expect(player.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+  await expect(tv.locator(".copy .rank").last()).toBeInViewport({ ratio: 1 });
+  await expect(tv.locator(".scores")).toBeInViewport({ ratio: 1 });
+  await click(player, q.answer);
+  await click(h, "Розкрити відповідь");
+  await expect(tv.getByText(/Several Species/)).toBeVisible();
+  expect(saved().live.points["0"]).toBe(2);
+  await Promise.all([player.close(), tv.close(), h.close()]);
+});
+
+test("Ва-банк · заміна тільки фінального питання та прихована ставка", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1280, 720),
+    player = await page(browser, "/play");
+  await click(tv, "Увімкнути звук і повний екран");
+  await player.locator("input").fill("Гість");
+  await click(player, "Увійти →");
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  await h.locator("input[type=file]").setInputFiles("packs/party.json");
+  await expect(h.getByText("Чернетку збережено")).toBeVisible();
+  await h
+    .getByLabel("Замінити фінал")
+    .selectOption({ label: "Україна на Євробаченні" });
+  await click(h, "Застосувати в лобі");
+  await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
+  expect(saved().live.pack).toHaveLength(47);
+  expect(saved().live.pack.at(-1).answer).toBe("Олександр Пономарьов");
+  await click(h, "Керування");
+  await click(h, "Почати гру →");
+  await click(h, "Керування");
+  for (let i = 0; i < 4; i++) await click(h, "Пропустити раунд");
+  await click(h, "Керування");
+  await click(h, "Відкрити ставки");
+  for (const p of [tv, player]) {
+    await expect(p.getByText("Україна на Євробаченні")).toBeVisible();
+    await expect(p.getByText(/Ризі|Пономарьов/)).toHaveCount(0);
+  }
+  await player.locator("input").fill("0");
+  await click(player, "Підтвердити");
+  await click(h, "Зафіксувати ставки → питання");
+  await expect(tv.getByText(/Ризі/)).toBeVisible();
+  await player.getByPlaceholder("Відповідь").fill("Пономарьов");
+  await click(player, "Підтвердити");
+  await click(h, "До перевірки");
+  await click(h, "Так");
+  await click(h, "Розкрити відповідь");
+  await expect(tv.getByText("Олександр Пономарьов")).toBeVisible();
+  await expect(tv.locator(".score[data-final]")).toHaveCount(1);
   await Promise.all([player.close(), tv.close(), h.close()]);
 });

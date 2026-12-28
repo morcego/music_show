@@ -16,7 +16,7 @@ test("Святковий комплект і резерв текстових з�
     assert.equal(q.round, 3);
     assert.equal(ready(q), "Готово");
   }
-  assert.deepEqual(party, [
+  assert.deepEqual(party.slice(0, 20), [
     ...load("music-facts").slice(0, 8),
     ...bank.slice(0, 12),
   ]);
@@ -47,7 +47,7 @@ for (const teams of [false, true]) {
     run("skip", true);
     if (g.phase === "STANDINGS") run("advance");
     assert.equal(view(g, "tv").stage, 2);
-    assert.equal(view(g, "tv").stageCount, 2);
+    assert.equal(view(g, "tv").stageCount, 5);
     assert.equal(view(g, "tv").text, bank[0].text);
     assert.equal(view(g, 0).answer, undefined);
     assert.equal(view(g, "tv").answer, undefined);

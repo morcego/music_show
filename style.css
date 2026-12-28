@@ -799,3 +799,27 @@ body:has(.phone) {
 .copy p {
   overflow-wrap: anywhere;
 }
+
+/* The quiz includes long translated song titles. */
+.tv.song-quiz .copy:has(.rank) {
+  width: 88%;
+}
+.tv.song-quiz .copy .rank {
+  background: #1a1038;
+  justify-content: flex-start;
+  line-height: 1.22;
+}
+.phone:has(.song-artist) {
+  gap: 2.5cqw;
+}
+.phone .song-artist ~ button {
+  font-size: clamp(16px, 4.4cqw, 21px);
+  line-height: 1.25;
+  padding: 2.5cqw;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .score[data-final] {
+    animation: appear 0.4s backwards;
+  }
+}

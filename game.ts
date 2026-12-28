@@ -108,14 +108,15 @@ const openPhase = (g: Game) =>
   (({ 5: "DRAW", 6: "VOTE", 7: "WAGER" }) as Record<number, string>)[
     g.pack[g.pos].round
   ] || "OPEN";
-export const price = (g: Game) =>
-  g.pack[g.pos]?.round === 2 && g.pack[g.pos].decrease
-    ? g.clip === 1
-      ? 3
-      : g.clip === 3
-        ? 2
-        : 1
-    : 1;
+const isChoice = (n?: number) => n === 1 || n === 8;
+const defaultTime = (n: number) => (n === 5 ? 60000 : n === 8 ? 20000 : 30000);
+export function price(g: Game) {
+  const q = g.pack[g.pos];
+  if (q?.round === 5 || q?.round === 8) return 2;
+  if (q?.round === 2 && q.decrease)
+    return g.clip === 1 ? 3 : g.clip === 3 ? 2 : 1;
+  return 1;
+}
 export function awards(g: Game) {
   const a = g.attempts;
   const count = (i: number, miss = false) =>
@@ -181,7 +182,7 @@ export function act(g: Game, r: Role, c: Command) {
     g.winner = -1;
     g.blocked = [];
     const n = g.pack[g.pos].round;
-    g.left = n === 5 ? 60000 : 30000;
+    g.left = defaultTime(n);
     g.duration = g.left;
     g.clip = 1;
     g.strokes = [];
@@ -208,7 +209,7 @@ export function act(g: Game, r: Role, c: Command) {
     switch (op) {
       case "choice":
         at("OPEN");
-        check(round === 1 && captain(g, r) && !(k in g.choices));
+        check(isChoice(round) && captain(g, r) && !(k in g.choices));
         g.choices[k] = z.int().min(0).max(3).parse(v);
         break;
       case "wager":
@@ -260,7 +261,7 @@ export function act(g: Game, r: Role, c: Command) {
         break;
       case "buzz":
         at("OPEN", "DRAW");
-        check(round !== 1 && eligible(g, r));
+        check(!isChoice(round) && eligible(g, r));
         g.winner = r;
         phase(g, "BUZZED");
         g.attempts.push({
@@ -315,7 +316,7 @@ export function act(g: Game, r: Role, c: Command) {
         break;
       case "order": {
         at("LOBBY", "STANDINGS");
-        const n = z.int().min(1).max(7).parse(v),
+        const n = z.int().min(1).max(8).parse(v),
           rest = g.pack.slice(g.pos + 1);
         check(n !== 7);
         g.pack = [
@@ -395,7 +396,7 @@ export function act(g: Game, r: Role, c: Command) {
       case "open":
         at("READY", "LOCKED");
         check(g.players.some((_, i) => eligible(g, i)));
-        g.left ||= round === 5 ? 60000 : 30000;
+        g.left ||= defaultTime(round);
         phase(g, openPhase(g));
         break;
       case "timeout":
@@ -472,9 +473,9 @@ export function act(g: Game, r: Role, c: Command) {
             g.performances.push({ i: g.artist, mean: g.mean });
           }
         }
-        if (round === 1)
+        if (isChoice(round))
           for (const [k, n] of Object.entries(g.choices))
-            if (q.options![n] === q.answer) award(k, 1);
+            if (q.options![n] === q.answer) award(k, price(g));
         phase(g, "REVEALED");
         break;
       case "pause":
@@ -616,7 +617,7 @@ export function view(g: Game, r: Role) {
     joker: me >= 0 && g.jokers && !g.used.includes(k),
     double: g.double.includes(k),
     artist: g.artist,
-    options: q?.round === 1 ? q.options : undefined,
+    options: isChoice(q?.round) ? q?.options : undefined,
     genre: q?.round === 6 ? q.genre : undefined,
     price: price(g),
     strokes: host || r === "tv" || me === g.artist ? g.strokes : [],
@@ -624,7 +625,7 @@ export function view(g: Game, r: Role) {
     amount: Object.keys(
       q?.round === 6
         ? g.votes
-        : q?.round === 1
+        : isChoice(q?.round)
           ? g.choices
           : ["WAGER", "BETLOCK"].includes(g.phase)
             ? g.bets
@@ -665,10 +666,13 @@ export function view(g: Game, r: Role) {
     stage: new Set(g.pack.slice(0, g.pos + 1).map((item) => item.round)).size,
     stageCount: new Set(g.pack.map((item) => item.round)).size,
     round: q?.round,
-    text: secret && !host ? "Таємна ставка" : q?.text,
+    category: q?.round === 7 ? q.category : undefined,
+    text: secret && !host ? q.category || "Таємна ставка" : q?.text,
     answer:
       q && (host || show || (q.round === 5 && me === g.artist))
-        ? [q.answer, q.artist, q.genre].filter(Boolean).join(" · ")
+        ? [q.answer, q.round === 8 ? q.originalTitle : q.artist, q.genre]
+            .filter(Boolean)
+            .join(" · ")
         : undefined,
     tools:
       host && g.demo
