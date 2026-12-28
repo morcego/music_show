@@ -666,7 +666,8 @@ export function view(g: Game, r: Role) {
     stage: new Set(g.pack.slice(0, g.pos + 1).map((item) => item.round)).size,
     stageCount: new Set(g.pack.map((item) => item.round)).size,
     round: q?.round,
-    text: secret && !host ? "Таємна ставка" : q?.text,
+    category: q?.round === 7 ? q.category : undefined,
+    text: secret && !host ? q.category || "Таємна ставка" : q?.text,
     answer:
       q && (host || show || (q.round === 5 && me === g.artist))
         ? [q.answer, q.round === 8 ? q.originalTitle : q.artist, q.genre]

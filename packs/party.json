@@ -550,7 +550,9 @@
   },
   {
     "round": 7,
-    "text": "",
-    "answer": ""
+    "category": "Непроханий подарунок",
+    "text": "Альбом якого гурту Apple у 2014 році подарувала користувачам iTunes, а потім створила інструмент для його видалення?",
+    "answer": "U2",
+    "source": "https://www.theguardian.com/music/2014/oct/12/u2-job-art-divisive-interview"
   }
 ]

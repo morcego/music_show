@@ -11,7 +11,7 @@ const party = load("party").filter((q) => !issue(q));
 
 test("Справжня пісня · 12 завдань і 4 запасні", () => {
   assert.equal(bank.length, 16);
-  assert.deepEqual(party.slice(34), bank.slice(0, 12));
+  assert.deepEqual(party.slice(34, 46), bank.slice(0, 12));
   assert.equal(new Set(bank.map((q) => q.text)).size, 16);
   for (const q of bank) {
     assert.equal(q.round, 8);
