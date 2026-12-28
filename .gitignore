@@ -1,0 +1,9 @@
+node_modules
+.cache
+dist
+*.sqlite*
+media/*
+!media/.gitkeep
+test-results
+playwright-report
+.DS_Store
