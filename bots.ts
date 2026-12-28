@@ -94,7 +94,12 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
                 ? 5000
                 : 2700
               : 1450;
-        later(wait, () => {
+        // The TV reveal is staggered in real time, even at double speed.
+        const delayMs =
+          v.phase === "REVEALED" && v.round === 7
+            ? (1000 + v.rows.length * 650) * g.speed
+            : wait;
+        later(delayMs, () => {
           switch (v.phase) {
             case "LOBBY":
             case "STANDINGS":
@@ -115,7 +120,7 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
             case "VOTE":
               return send("reveal");
             case "OPEN":
-              if (v.round === 1) return send("reveal");
+              if (v.options) return send("reveal");
               if (
                 [2, 4].includes(v.round) &&
                 !played.has(v.questionInstanceId)
@@ -191,7 +196,7 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
               break;
             }
           case "OPEN":
-            if (v.round === 1) {
+            if (v.options) {
               if (v.captain && v.choice === undefined)
                 later(delay, () => send("choice", Math.floor(rand() * 4)));
             } else if (v.allowed)

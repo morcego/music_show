@@ -21,6 +21,7 @@ import {
   demo,
   template,
   packSchema,
+  finales,
   files,
   ready,
   issue,
@@ -329,7 +330,7 @@ io.on("connection", (s) => {
         state.draft = pack;
         commit();
       }
-      ack({ pack, files: files(), report: pack.map(ready) });
+      ack({ pack, finales, files: files(), report: pack.map(ready) });
     } catch (e) {
       ack({ error: message(e) });
     }

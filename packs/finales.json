@@ -1,0 +1,30 @@
+[
+  {
+    "round": 7,
+    "category": "Непроханий подарунок",
+    "text": "Альбом якого гурту Apple у 2014 році подарувала користувачам iTunes, а потім створила інструмент для його видалення?",
+    "answer": "U2",
+    "source": "https://www.theguardian.com/music/2014/oct/12/u2-job-art-divisive-interview"
+  },
+  {
+    "round": 7,
+    "category": "Україна на Євробаченні",
+    "text": "За рік до перемоги Руслани Україна дебютувала на Євробаченні в Ризі. Хто представляв нашу країну?",
+    "answer": "Олександр Пономарьов",
+    "source": "https://www.eurovision.com/eurovision-song-contest/countries/ukraine/"
+  },
+  {
+    "round": 7,
+    "category": "Космічна прем’єра",
+    "text": "У 2008 році NASA спрямувало сигнал із піснею The Beatles до Полярної зорі. Яку пісню відправили у Всесвіт?",
+    "answer": "Across the Universe",
+    "source": "https://www.jpl.nasa.gov/news/nasa-and-the-beatles-celebrate-anniversaries-by-beaming-song-across-the-universe-into-deep-space/"
+  },
+  {
+    "round": 7,
+    "category": "Музика в цифрах",
+    "text": "Кліп Майкла й Джанет Джексон на Scream зняли у 1995 році. Скільки мільйонів доларів він коштував за даними Guinness?",
+    "answer": "7",
+    "source": "https://www.guinnessworldrecords.com/world-records/71831-most-expensive-music-video"
+  }
+]
