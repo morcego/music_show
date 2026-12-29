@@ -251,7 +251,17 @@ function Clock({ v }: { v: State }) {
     </span>
   );
 }
-const title = (v: State) => v.players[v.winner]?.name;
+function title(v: State, i = v.winner) {
+  const player = v.players[i];
+  return player && v.teams ? v.groups[player.team] : player?.name;
+}
+function nextTurn(v: State) {
+  if (v.paused || !v.blocked.length || !["OPEN", "DRAW"].includes(v.phase))
+    return;
+  if (!v.teams) return "Інші гравці можуть відповідати";
+  const next = v.rows.find((row) => !v.blocked.includes(row.key));
+  return next && "Хід команди «" + next.name + "»";
+}
 function Headline({ text = "" }: { text?: string }) {
   return (
     <h2
@@ -273,26 +283,32 @@ function Headline({ text = "" }: { text?: string }) {
 function Responders({ v }: { v: State }) {
   return (
     <aside className="responders" aria-label="Гравці" aria-live="polite">
-      {v.players.map((player, i) => {
-        const first = v.phase === "BUZZED" && v.winner === i;
-        const blocked = v.blocked.includes(player.key);
-        const color = colors[v.teams ? player.team : player.color];
+      {v.rows.map((row) => {
+        const i = v.players.findIndex((x) => x.key === row.key);
+        const first =
+          v.phase === "BUZZED" && v.players[v.winner]?.key === row.key;
+        const blocked = v.blocked.includes(row.key);
+        const online = v.players.some(
+          (x, j) => x.key === row.key && v.online[j],
+        );
+        const color = colors[row.color];
+        const drawing = v.round === 5 && v.players[v.artist]?.key === row.key;
         return (
           <div
-            key={i}
+            key={row.key}
             className="responder"
             data-first={first || undefined}
-            data-out={blocked || !v.online[i] || undefined}
+            data-out={blocked || !online || undefined}
           >
             <span className="badge" style={{ background: color }}>
-              {icons[player.avatar]}
+              {v.teams ? icons[row.color] : icons[v.players[i].avatar]}
             </span>
             <b
               style={{
-                fontSize: player.name.length > 10 ? "1.42cqw" : undefined,
+                fontSize: row.name.length > 10 ? "1.42cqw" : undefined,
               }}
             >
-              {player.name}
+              {row.name}
             </b>
             {first ? (
               <span className="signal" aria-label="Відповідає">
@@ -304,7 +320,7 @@ function Responders({ v }: { v: State }) {
               </span>
             ) : (
               <span className="mark">
-                {blocked ? "×" : !v.online[i] ? "–" : v.artist === i ? "✎" : ""}
+                {blocked ? "×" : !online ? "–" : drawing ? "✎" : ""}
               </span>
             )}
           </div>
@@ -384,7 +400,8 @@ function TV({ v }: { v: State }) {
   const scores = finalReveal
     ? v.rows.toSorted((a, b) => a.points - a.delta - (b.points - b.delta))
     : v.rows;
-  const name = v.rows.find((x) => x.key === v.players[v.winner]?.key)?.name;
+  const name = title(v);
+  const turn = nextTurn(v);
   return (
     <div className={v.round === 8 ? "tv song-quiz" : "tv"}>
       <div className="spread">
@@ -407,7 +424,7 @@ function TV({ v }: { v: State }) {
                 : buzz
                   ? "Відповідає"
                   : v.round === 5
-                    ? "Малює " + v.players[v.artist]?.name
+                    ? (turn ?? "Малює " + title(v, v.artist))
                     : "Раунд 0" +
                       v.stage +
                       " / 0" +
@@ -492,9 +509,9 @@ function TV({ v }: { v: State }) {
       )}
       {lobby && v.teams && (
         <div className="teams">
-          {v.players.map((x, i) => (
-            <span key={i} style={{ color: colors[x.team] }}>
-              {x.name}{" "}
+          {v.groups.map((group, i) => (
+            <span key={i} style={{ color: colors[i] }}>
+              {group} · {v.players.filter((x) => x.team === i).length}
             </span>
           ))}
         </div>
@@ -612,7 +629,7 @@ function TV({ v }: { v: State }) {
                 : v.url + "/play"
               : buzz
                 ? v.teams
-                  ? title(v) + " за команду"
+                  ? "Команда відповідає"
                   : "Мікрофон твій!"
                 : show
                   ? v.round === 7
@@ -625,18 +642,21 @@ function TV({ v }: { v: State }) {
                         )
                         .join("　")
                   : v.round === 6
-                    ? "Виступає " + v.players[v.artist]?.name + " · " + v.genre
+                    ? "Виступає " + title(v, v.artist) + " · " + v.genre
                     : v.round === 7
                       ? p === "WAGER"
                         ? "Зробіть ставку"
                         : "Ва-банк"
-                      : p === "OPEN"
-                        ? v.options
-                          ? "Знаєте відповідь? Натисніть «Я знаю!»"
-                          : "Впізнали? Тисніть кнопку!"
-                        : p === "OPTIONS"
-                          ? "Варіант " + v.options?.length + " з 4"
-                          : "Чекаємо на сигнал"}
+                      : (turn ??
+                        (p === "OPEN"
+                          ? v.options
+                            ? "Знаєте відповідь? Натисніть «Я знаю!»"
+                            : "Впізнали? Тисніть кнопку!"
+                          : p === "OPTIONS"
+                            ? "Варіант " + v.options?.length + " з 4"
+                            : p === "LOCKED"
+                              ? "Прийом закрито"
+                              : "Чекаємо на сигнал"))}
           </p>
           {!show &&
             v.options?.map((x, i) => (
@@ -794,6 +814,11 @@ function Host({ v }: { v: State }) {
           <b>{v.answer}</b>
         </div>
       )}
+      {nextTurn(v) && (
+        <p role="status" className="lime">
+          {nextTurn(v)}
+        </p>
+      )}
       {p === "BUZZED" && v.demo && (
         <p>{t?.forced ? "Помилкова спроба" : "Усна спроба · " + title(v)}</p>
       )}
@@ -849,7 +874,13 @@ function Host({ v }: { v: State }) {
           </div>
         )}
       {p === "LOCKED" && !v.paused && (
-        <p className="lime">{v.left > 0 ? "Прийом закрито" : "Час вийшов"}</p>
+        <p className="lime">
+          {!v.canOpen && v.blocked.length
+            ? "Спроби вичерпано"
+            : v.left > 0
+              ? "Прийом закрито"
+              : "Час вийшов"}
+        </p>
       )}
       {[2, 4].includes(v.round) && ["OPEN", "READY", "LOCKED"].includes(p) && (
         <>
@@ -1307,7 +1338,7 @@ function Player({ v }: { v: State }) {
               ? "Чекаємо на старт"
               : p === "REVEALED" && row.delta
                 ? v.answer
-                : x.name + " · " + row.points + " б."}
+                : row.name + " · " + row.points + " б."}
           </p>
         </>
       ) : v.options ? (
@@ -1333,7 +1364,8 @@ function Player({ v }: { v: State }) {
               "Варіант " + v.options.length + " з 4 · зачекайте"
             ) : p === "OPEN" ? (
               <>
-                Залишилось · <Clock v={v} />
+                {v.teams && nextTurn(v) ? "Ваш хід" : "Залишилось"} ·{" "}
+                <Clock v={v} />
               </>
             ) : p === "BUZZED" ? (
               v.winner === me ? (
@@ -1409,7 +1441,13 @@ function Player({ v }: { v: State }) {
         </>
       ) : (
         <>
-          <small>Вгадай пісню</small>
+          <small>
+            {v.allowed && nextTurn(v)
+              ? v.teams
+                ? "Хід вашої команди"
+                : "Ваш шанс"
+              : "Вгадай пісню"}
+          </small>
           <Buzz v={v} />
           <p>
             {blocked

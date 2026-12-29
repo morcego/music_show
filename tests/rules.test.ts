@@ -310,3 +310,18 @@ test("Показ варіантів, пауза, пропуск і повтор�
   other.cmd("skip");
   assert(!revealNextOption(other.g, Date.now() + 10000));
 });
+test("Після помилки на малюнку право відповіді переходить суперникам", () => {
+  const { g, cmd, start } = session(5, true);
+  start();
+  assert.throws(() => cmd("buzz", null, 3));
+  cmd("buzz", null, 2);
+  const left = g.left;
+  cmd("judge", false);
+  assert.equal(g.phase, "DRAW");
+  assert.equal(g.left, left);
+  for (let i = 0; i < 7; i++) assert.equal(view(g, i).allowed, i >= 3);
+  assert.throws(() => cmd("buzz", null, 1));
+  cmd("buzz", null, 4);
+  cmd("judge", true);
+  assert.deepEqual(g.points, { t1: 2 });
+});

@@ -105,7 +105,10 @@ export const key = (g: Game, i: number) =>
 export const eligible = (g: Game, i: number) =>
   !g.blocked.includes(key(g, i)) &&
   (g.pack[g.pos]?.round !== 5 ||
-    (i !== g.artist && (!team(g) || key(g, i) === key(g, g.artist))));
+    (i !== g.artist &&
+      (!team(g) ||
+        key(g, i) === key(g, g.artist) ||
+        g.blocked.includes(key(g, g.artist)))));
 export const captain = (g: Game, i: number) =>
   g.players.findIndex((_, j) => key(g, j) === key(g, i)) === i;
 // A lone artist can practice without gaining permission to buzz.
@@ -138,7 +141,13 @@ export function awards(g: Game) {
     g.performances.toSorted((a, b) => b.mean - a.mean)[0]?.i,
     a.length ? all.sort((a, b) => count(a) - count(b))[0] : undefined,
   ].flatMap((i, j) =>
-    i === undefined ? [] : [g.jokes[j] + " · " + g.players[i].name],
+    i === undefined
+      ? []
+      : [
+          g.jokes[j] +
+            " · " +
+            (team(g) ? g.groups[g.players[i].team] : g.players[i].name),
+        ],
   );
 }
 const optionInterval = 2500;

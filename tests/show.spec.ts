@@ -193,9 +193,16 @@ for (const teams of [false, true])
     );
     await other.reload();
     await startGame();
-    await expect(tv.locator(".responder")).toHaveCount(7);
+    await expect(tv.locator(".responder")).toHaveCount(teams ? 2 : 7);
+    if (teams) {
+      await expect(tv.locator(".responder b")).toHaveText(["Неон", "Диско"]);
+      await expect(tv.locator(".tv")).not.toContainText("Гість");
+    }
     await click(artist, "Я знаю!");
-    await expect(tv.locator(".responder[data-first]")).toContainText("Гість0");
+    await expect(tv.locator(".responder[data-first]")).toContainText(
+      teams ? "Неон" : "Гість0",
+    );
+    await expect(h.locator("h3").first()).toHaveText(teams ? "Неон" : "Гість0");
     await capture(tv, "tv-first-" + teams);
     await h.locator(".host-options button").first().click();
     await expect.poll(() => saved().live.points[teams ? "t0" : "0"]).toBe(1);
@@ -216,7 +223,18 @@ for (const teams of [false, true])
     await click(artist, "Я знаю!");
     await click(h, "Ні　×");
     await expect(artist.getByText("Пас")).toBeVisible();
+    for (const [i, p] of guests.entries()) {
+      if (i < (teams ? 3 : 1)) await expect(p.locator(".buzz")).toBeDisabled();
+      else await expect(p.getByText("Я знаю!")).toBeEnabled();
+    }
+    await expect(tv.locator(".copy")).toContainText(
+      teams ? "Хід команди «Диско»" : "Інші гравці можуть відповідати",
+    );
+    await capture(tv, "tv-second-" + teams);
     await click(teams ? other : second, "Я знаю!");
+    await expect(tv.locator(".responder[data-first]")).toContainText(
+      teams ? "Диско" : "Гість1",
+    );
     await click(h, "Так　+1");
     await next();
     await click(h, "Відкрити прийом");
@@ -252,6 +270,13 @@ for (const teams of [false, true])
     expect(saved().live.strokes.length).toBe(1);
     await click(h, "Продовжити");
     await click(second, "Я знаю!");
+    if (teams) {
+      await click(h, "Ні　×");
+      await expect(second.getByText("Пас")).toBeDisabled();
+      await expect(other.getByText("Я знаю!")).toBeEnabled();
+      await click(other, "Я знаю!");
+      await expect(tv.locator(".responder[data-first]")).toContainText("Диско");
+    }
     await click(h, "Так　+2");
     for (let i = 0; i < 2; i++) {
       await next();
