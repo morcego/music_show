@@ -165,7 +165,6 @@ section {
 .tv,
 .phone {
   position: relative;
-  overflow: hidden;
   border-radius: 2.6cqw;
   isolation: isolate;
 }
@@ -467,7 +466,8 @@ footer {
   max-width: none;
 }
 .tv {
-  height: 100dvh;
+  min-height: max(100dvh, 49cqw);
+  overflow: clip;
   border-radius: 0;
   aspect-ratio: auto;
 }
@@ -519,7 +519,6 @@ summary {
   top: 15vw;
   border-radius: 2vw;
 }
-.unlock,
 .notice {
   position: fixed;
   bottom: 2vh;
@@ -533,7 +532,6 @@ summary {
   background: #ff789b;
   color: #15151a;
 }
-.unlock:active,
 .notice:active {
   transform: translateX(-50%);
 }
@@ -1058,8 +1056,89 @@ button:disabled:hover {
 .pair-card p {
   overflow-wrap: anywhere;
 }
-.phone:has(.editor-status) {
-  overflow: clip;
+.phone {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+:fullscreen #root:has(.tv) {
+  height: 100dvh;
+  overflow-y: auto;
+}
+.tv > .spread {
+  position: relative;
+  z-index: 3;
+}
+.tv .chip {
+  margin-left: auto;
+}
+.tv .sound-panel {
+  position: relative;
+  font-size: clamp(14px, 1.3cqw, 22px);
+}
+.sound-panel summary {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  color: var(--lime);
+  background: #1a0b3e90;
+  padding: 0.55em 0.8em;
+  border-radius: 30px;
+  min-height: 38px;
+  list-style: none;
+}
+.sound-panel summary::-webkit-details-marker {
+  display: none;
+}
+.sound-panel .stack {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  width: min(340px, 88vw);
+  background: #1c1534;
+  border: 1px solid #7660a8;
+  border-radius: 16px;
+  padding: 16px;
+  gap: 14px;
+  box-shadow: 0 12px 32px #0005;
+  font-size: 16px;
+}
+.sound-panel input {
+  width: 100%;
+  accent-color: var(--lime);
+}
+.sound-panel p {
+  font-size: 14px;
+  line-height: 1.4;
+  color: #dad2ee;
+}
+.sound-panel button {
+  font-size: 16px;
+}
+.tv .unlock {
+  font-size: clamp(12px, 1.25cqw, 26px);
+  padding: 0.65em 1em;
+  margin-left: auto;
+}
+.tv:has(.copy .rank) {
+  padding-block: 2.8cqw;
+}
+@media (max-width: 880px) {
+  .tv > .spread {
+    flex-wrap: wrap;
+  }
+  .tv .unlock {
+    order: 4;
+    margin-inline: auto;
+  }
+}
+@media (max-width: 600px) {
+  .sound-panel summary {
+    min-height: 32px;
+    padding: 6px;
+  }
+  .tv .chip {
+    font-size: 2.2cqw;
+  }
 }
 .editor-status {
   position: sticky;

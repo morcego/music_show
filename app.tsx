@@ -272,7 +272,45 @@ function Headline({ text = "" }: { text?: string }) {
 }
 function TV({ v }: { v: State }) {
   const [qr, set] = useState(""),
-    [ready, R] = useState(false);
+    [ready, R] = useState(false),
+    [level, setLevel] = useState(
+      Number(localStorage.getItem("musicLevel") ?? 75),
+    ),
+    [testing, setTesting] = useState(false),
+    [retry, setRetry] = useState(0);
+  const playing =
+    ready &&
+    v.timerMusic &&
+    !!v.options &&
+    v.phase === "OPEN" &&
+    v.running &&
+    !v.paused;
+  useEffect(() => {
+    if (!testing) return;
+    const timeout = setTimeout(() => setTesting(false), 5000);
+    return () => clearTimeout(timeout);
+  }, [testing]);
+  useEffect(
+    () => setTesting(false),
+    [v.questionInstanceId, v.phase, v.paused, playing],
+  );
+  async function enableSound(fullscreen: boolean) {
+    try {
+      const audio = unlock();
+      if (fullscreen)
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      const ok = await audio;
+      R(ok);
+      socket.emit("audio", ok);
+      report(ok ? "" : "Звук недоступний. Перевірте дозволи браузера.");
+      return ok;
+    } catch {
+      R(false);
+      socket.emit("audio", false);
+      report("Звук недоступний. Перевірте дозволи браузера.");
+      return false;
+    }
+  }
   useEffect(() => {
     QR.toDataURL(v.url + "/play", { width: 600 }).then(set);
   }, [v.url]);
@@ -290,14 +328,14 @@ function TV({ v }: { v: State }) {
   }, [ready, v.audio]);
   useVerdictSound(socket, v.questionInstanceId, v.paused);
   useCountdown(
-    ready &&
-      v.timerMusic &&
-      !!v.options &&
-      p === "OPEN" &&
-      v.running &&
-      !v.paused,
-    v.questionInstanceId,
-    v.left,
+    playing || testing,
+    playing ? v.questionInstanceId + ":" + retry : "preview",
+    playing ? v.left : 5000,
+    level,
+    (message) => {
+      setTesting(false);
+      report(message);
+    },
   );
   const finalReveal = show && v.round === 7;
   const scores = finalReveal
@@ -310,6 +348,11 @@ function TV({ v }: { v: State }) {
         <b className="logo u">
           Чапаті <i>MusicFest ’27</i>
         </b>
+        {!ready && (
+          <button className="unlock primary" onClick={() => enableSound(true)}>
+            Увімкнути звук і повний екран
+          </button>
+        )}
         <span className="chip">
           {v.demo ? "РЕПЕТИЦІЯ · " : ""}
           {v.paused
@@ -337,6 +380,66 @@ function TV({ v }: { v: State }) {
             </>
           )}
         </span>
+        <details className="sound-panel">
+          <summary>♫ Звук</summary>
+          <div className="stack">
+            <label>
+              Музика таймера · {level} %
+              <input
+                aria-label="Гучність музики"
+                type="range"
+                min="0"
+                max="100"
+                value={level}
+                onChange={(e) => {
+                  setLevel(Number(e.target.value));
+                  localStorage.setItem("musicLevel", e.target.value);
+                }}
+              />
+            </label>
+            <button
+              className="primary"
+              onClick={async () => {
+                if (testing) return setTesting(false);
+                if (await enableSound(false)) {
+                  if (level === 0) {
+                    setLevel(75);
+                    localStorage.setItem("musicLevel", "75");
+                  }
+                  if (!playing) setTesting(true);
+                  else setRetry((n) => n + 1);
+                }
+              }}
+            >
+              {testing
+                ? "Зупинити перевірку"
+                : playing
+                  ? "Відновити звук"
+                  : "Перевірити звук · 5 с"}
+            </button>
+            <button
+              onClick={async () => {
+                try {
+                  if (document.fullscreenElement)
+                    await document.exitFullscreen();
+                  else await document.documentElement.requestFullscreen();
+                } catch {
+                  report("Відкрийте повний екран через меню браузера");
+                }
+              }}
+            >
+              Перемкнути повний екран
+            </button>
+            <p>
+              {!v.timerMusic
+                ? "Ведучий вимкнув музику таймера."
+                : playing
+                  ? "Зараз грає музика таймера."
+                  : "Музика грає під час відліку в питаннях із варіантами."}{" "}
+              Якщо звуку немає, перевірте звук вкладки та аудіовихід комп’ютера.
+            </p>
+          </div>
+        </details>
       </div>
       {v.running && <TimeBar v={v} />}
       <div className="record" />
@@ -546,24 +649,6 @@ function TV({ v }: { v: State }) {
             </div>
           ))}
         </div>
-      )}
-      {!ready && (
-        <button
-          className="unlock primary"
-          onClick={async () => {
-            const promise = unlock();
-            document.documentElement.requestFullscreen?.().catch(() => {});
-            try {
-              const ok = await promise;
-              R(ok);
-              socket.emit("audio", ok);
-            } catch {
-              report("Звук недоступний");
-            }
-          }}
-        >
-          Увімкнути звук і повний екран
-        </button>
       )}
     </div>
   );

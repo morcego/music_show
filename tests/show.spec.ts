@@ -708,3 +708,62 @@ test("Тиша до четвертого варіанта, перемикач м
   expect(saved().live.points).toEqual({});
   await Promise.all([p, h, tv].map((x) => x.close()));
 });
+test("ТБ через HDMI · перевірка сигналу та прокручування", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1920, 1080);
+  await tv.evaluate(() => {
+    const connect = AudioNode.prototype.connect;
+    AudioNode.prototype.connect = function (
+      this: AudioNode,
+      ...args: unknown[]
+    ) {
+      if (args[0] === this.context.destination && this instanceof GainNode) {
+        const meter = this.context.createAnalyser();
+        Reflect.apply(connect, this, [meter]);
+        const data = new Float32Array(meter.fftSize);
+        const timer = setInterval(() => {
+          meter.getFloatTimeDomainData(data);
+          if (data.some((x) => Math.abs(x) > 0.02)) {
+            performance.mark("signal");
+            clearInterval(timer);
+          }
+        }, 40);
+      }
+      return Reflect.apply(connect, this, args);
+    } as typeof connect;
+  });
+  await click(tv, "Увімкнути звук і повний екран");
+  await click(tv, "♫ Звук");
+  await click(tv, "Перевірити звук · 5 с");
+  await expect
+    .poll(() =>
+      tv.evaluate(() => performance.getEntriesByName("signal").length),
+    )
+    .toBe(1);
+  await capture(tv, "tv-sound");
+  await click(tv, "Зупинити перевірку");
+  await click(tv, "♫ Звук");
+  await tv.evaluate(async () => {
+    if (document.fullscreenElement) await document.exitFullscreen();
+  });
+  await tv.setViewportSize({ width: 1280, height: 370 });
+  await tv.mouse.move(450, 200);
+  await tv.mouse.wheel(0, 180);
+  await expect
+    .poll(() =>
+      tv.evaluate(
+        () => window.scrollY + document.querySelector("#root")!.scrollTop,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await expect(tv.locator(".qr")).toBeInViewport({ ratio: 1 });
+  await h.setViewportSize({ width: 360, height: 440 });
+  await click(h, "Керування");
+  await click(h, "Редактор завдань");
+  await h.mouse.move(140, 200);
+  await h.mouse.wheel(0, 600);
+  await expect.poll(() => h.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await Promise.all([h.close(), tv.close()]);
+});

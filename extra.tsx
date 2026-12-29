@@ -507,7 +507,19 @@ export function useVerdictSound(
     };
   }, [socket, question, paused]);
 }
-export function useCountdown(active: boolean, question: string, left: number) {
+export function useCountdown(
+  active: boolean,
+  question: string,
+  left: number,
+  level: number,
+  onError: (message: string) => void,
+) {
+  const loudness = useRef<GainNode | null>(null);
+  const gain = level / 50;
+  useEffect(() => {
+    const node = loudness.current;
+    if (node) node.gain.setTargetAtTime(gain, node.context.currentTime, 0.025);
+  }, [gain]);
   const remaining = useRef(left);
   remaining.current = left;
   useEffect(() => {
@@ -517,18 +529,26 @@ export function useCountdown(active: boolean, question: string, left: number) {
     let cancelled = false;
     let music: AudioBufferSourceNode | undefined;
     const volume = context.createGain();
+    const master = context.createGain();
+    loudness.current = master;
+    master.gain.value = gain;
+    master.connect(context.destination);
     void loadTrack(context, "countdown").then((buffer) => {
       const seconds = (end - performance.now()) / 1000;
-      if (cancelled || !buffer || seconds <= 0) return;
+      if (cancelled || seconds <= 0) return;
+      if (!buffer || context.state !== "running") {
+        onError("Музика недоступна. Відкрийте «Звук» і повторіть перевірку.");
+        return;
+      }
       const now = context.currentTime;
       music = context.createBufferSource();
       music.buffer = buffer;
       music.loop = true;
-      music.connect(volume).connect(context.destination);
+      music.connect(volume).connect(master);
       const fade = Math.min(0.25, seconds / 2);
       volume.gain.setValueAtTime(0, now);
-      volume.gain.linearRampToValueAtTime(0.62, now + fade);
-      volume.gain.setValueAtTime(0.62, now + seconds - fade);
+      volume.gain.linearRampToValueAtTime(1, now + fade);
+      volume.gain.setValueAtTime(1, now + seconds - fade);
       volume.gain.linearRampToValueAtTime(0, now + seconds);
       music.start(
         now,
@@ -538,7 +558,12 @@ export function useCountdown(active: boolean, question: string, left: number) {
     });
     return () => {
       cancelled = true;
-      if (!music) return;
+      loudness.current = null;
+      if (!music) {
+        master.disconnect();
+        return;
+      }
+      music.onended = () => master.disconnect();
       const now = context.currentTime;
       volume.gain.cancelScheduledValues(now);
       volume.gain.setTargetAtTime(0, now, 0.015);
@@ -547,7 +572,7 @@ export function useCountdown(active: boolean, question: string, left: number) {
   }, [active, question]);
 }
 export async function unlock() {
-  ctx ??= new AudioContext();
+  if (!ctx || ctx.state === "closed") ctx = new AudioContext();
   await ctx.resume();
   for (const name of ["countdown", "win", "miss"] as const)
     void loadTrack(ctx, name);
