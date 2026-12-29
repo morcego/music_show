@@ -270,6 +270,49 @@ function Headline({ text = "" }: { text?: string }) {
     </h2>
   );
 }
+function Responders({ v }: { v: State }) {
+  return (
+    <aside className="responders" aria-label="Гравці" aria-live="polite">
+      {v.players.map((player, i) => {
+        const first = v.phase === "BUZZED" && v.winner === i;
+        const blocked = v.blocked.includes(player.key);
+        const color = colors[v.teams ? player.team : player.color];
+        return (
+          <div
+            key={i}
+            className="responder"
+            data-first={first || undefined}
+            data-out={blocked || !v.online[i] || undefined}
+          >
+            <span className="badge" style={{ background: color }}>
+              {icons[player.avatar]}
+            </span>
+            <b
+              style={{
+                fontSize: player.name.length > 10 ? "1.42cqw" : undefined,
+              }}
+            >
+              {player.name}
+            </b>
+            {first ? (
+              <span className="signal" aria-label="Відповідає">
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            ) : (
+              <span className="mark">
+                {blocked ? "×" : !v.online[i] ? "–" : v.artist === i ? "✎" : ""}
+              </span>
+            )}
+          </div>
+        );
+      })}
+    </aside>
+  );
+}
 function TV({ v }: { v: State }) {
   const [qr, set] = useState(""),
     [ready, R] = useState(false),
@@ -444,6 +487,9 @@ function TV({ v }: { v: State }) {
       {v.running && <TimeBar v={v} />}
       <div className="record" />
       <div className="star">✦</div>
+      {!rank && !lobby && !show && [1, 2, 3, 4, 5, 8].includes(v.round) && (
+        <Responders v={v} />
+      )}
       {lobby && v.teams && (
         <div className="teams">
           {v.players.map((x, i) => (

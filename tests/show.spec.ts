@@ -80,7 +80,7 @@ async function trackSounds(tv: Page) {
     const original = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       const seconds =
-        this.buffer && this.buffer.duration < 0.25
+        this.buffer && Math.abs(this.buffer.duration - 1.6) < 0.05
           ? "press"
           : Math.round(this.buffer?.duration ?? 0);
       performance.mark("audio-" + seconds);
@@ -193,7 +193,11 @@ for (const teams of [false, true])
     );
     await other.reload();
     await startGame();
-    await answer(h, artist, "Зросте вдвічі");
+    await expect(tv.locator(".responder")).toHaveCount(7);
+    await click(artist, "Я знаю!");
+    await expect(tv.locator(".responder[data-first]")).toContainText("Гість0");
+    await capture(tv, "tv-first-" + teams);
+    await h.locator(".host-options button").first().click();
     await expect.poll(() => saved().live.points[teams ? "t0" : "0"]).toBe(1);
     await next();
     await click(h, "Відкрити прийом");
@@ -772,7 +776,7 @@ test("ТБ через HDMI · перевірка сигналу та прокр�
   await expect.poll(() => h.evaluate(() => scrollY)).toBeGreaterThan(0);
   await Promise.all([h.close(), tv.close()]);
 });
-test("Я знаю · одне клацання на ТБ за одночасних натискань", async ({
+test("Я знаю · один сигнал на ТБ за одночасних натискань", async ({
   browser,
 }) => {
   const h = await hostPage(browser),
@@ -802,10 +806,17 @@ test("Я знаю · одне клацання на ТБ за одночасни
     ),
   );
   await expect.poll(() => sounds("audio-press")).toBe(1);
+  const first = tv.locator(".responder[data-first]");
+  await expect(first).toHaveCount(1);
+  await expect(first).toContainText(
+    saved().live.players[saved().live.winner].name,
+  );
+  await expect.poll(() => sounds("ended-press")).toBe(1);
   await click(h, "Ⅱ Пауза");
   await click(h, "Продовжити");
   expect(await sounds("audio-press")).toBe(1);
   await click(h, "Зняти блокування");
+  await expect(first).toHaveCount(0);
   await click(players[0], "Я знаю!");
   await expect.poll(() => sounds("audio-press")).toBe(2);
   await Promise.all([h, tv, ...players].map((p) => p.close()));

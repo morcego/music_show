@@ -487,7 +487,7 @@ export function useGameSounds(
     if (paused) return;
     let current: AudioBufferSourceNode | undefined;
     let version = 0;
-    async function play(name: "win" | "miss") {
+    async function play(name: "press" | "win" | "miss") {
       const context = ctx;
       if (!context) return;
       const token = ++version;
@@ -499,17 +499,7 @@ export function useGameSounds(
       current.connect(context.destination);
       current.start();
     }
-    async function press() {
-      const context = ctx;
-      if (context?.state !== "running") return;
-      const token = version;
-      const buffer = await loadTrack(context, "press");
-      if (!buffer || token !== version) return;
-      const button = context.createBufferSource();
-      button.buffer = buffer;
-      button.connect(context.destination);
-      button.start();
-    }
+    const press = () => play("press");
     socket.on("buttonPress", press);
     socket.on("verdictSound", play);
     return () => {

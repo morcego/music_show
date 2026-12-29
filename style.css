@@ -1192,3 +1192,113 @@ button:disabled:hover {
     animation: appear 0.32s backwards;
   }
 }
+.tv:has(.responders) .star {
+  display: none;
+}
+.tv:has(.responders) .record {
+  opacity: 0.55;
+}
+.tv:has(.responders) .copy {
+  width: 65%;
+}
+.tv:has(.responders) .board {
+  align-self: flex-start;
+  width: 60cqw;
+  height: auto;
+}
+.responders {
+  position: absolute;
+  right: 4cqw;
+  top: 47%;
+  transform: translateY(-50%);
+  width: 26cqw;
+  display: grid;
+  gap: 0.5cqw;
+}
+.responder {
+  display: flex;
+  align-items: center;
+  gap: 0.85cqw;
+  padding: 0.45cqw 0.95cqw;
+  background: #180d36ed;
+  box-shadow: inset 0 0 0 0.1cqw #ffffff29;
+  border-radius: 1.15cqw;
+  font-size: 1.8cqw;
+}
+.responder b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.05;
+}
+.responder .badge {
+  display: grid;
+  place-items: center;
+  width: 2.9cqw;
+  height: 2.9cqw;
+  flex: none;
+  border-radius: 50%;
+  color: #180d36;
+}
+.responder[data-out] {
+  opacity: 0.58;
+}
+.responder[data-first] {
+  background: var(--lime);
+  color: #180d36;
+  opacity: 1;
+  box-shadow: 0 0 2cqw #d8fd6359;
+  transform: translateX(-1cqw);
+}
+.signal,
+.responder .mark {
+  margin-left: auto;
+}
+.signal {
+  display: flex;
+  align-items: center;
+  gap: 0.22cqw;
+}
+.signal i {
+  background: currentColor;
+  width: 0.31cqw;
+  height: 1.2cqw;
+  border-radius: 0.2cqw;
+}
+.signal i:nth-child(odd) {
+  height: 0.65cqw;
+}
+.signal i:nth-child(3) {
+  height: 2cqw;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .responder {
+    transition:
+      transform 0.18s ease-out,
+      background-color 0.18s;
+  }
+  .signal i {
+    animation: w 0.45s ease-in-out infinite alternate;
+  }
+  .signal i:nth-child(2n) {
+    animation-delay: -0.35s;
+  }
+}
+.tv:has(.responders) .picture {
+  top: 8cqw;
+  right: 9.5cqw;
+  width: 15cqw;
+  height: 15cqw;
+}
+.tv:has(.picture) .responders {
+  top: 24cqw;
+  transform: none;
+  gap: 0.3cqw;
+}
+.tv:has(.picture) .responder {
+  padding-block: 0.22cqw;
+  font-size: 1.45cqw;
+}
+.tv:has(.picture) .badge {
+  width: 2.2cqw;
+  height: 2.2cqw;
+}
