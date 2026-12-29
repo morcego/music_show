@@ -357,13 +357,19 @@ test("WebKit · iPhone", async () => {
   }
 });
 
-test("Святковий комплект · другий раунд без аудіо", async ({ browser }) => {
+test("Святковий комплект · музика таймера в «А можна людською мовою?»", async ({
+  browser,
+}) => {
   const h = await hostPage(browser),
     tv = await page(browser, "/tv", 1280, 720),
     player = await page(browser, "/play");
+  const sounds = await trackSounds(tv);
   await click(tv, "Увімкнути звук і повний екран");
   await player.locator("input").fill("Гість");
   await click(player, "Увійти →");
+  const second = await page(browser, "/play");
+  await second.locator("input").fill("Оля");
+  await click(second, "Увійти →");
   await click(h, "Керування");
   await click(h, "Редактор завдань");
   await h.locator("input[type=file]").setInputFiles("packs/party.json");
@@ -379,11 +385,17 @@ test("Святковий комплект · другий раунд без ау
   await expect(tv.getByText(/полімерних матеріалів/)).toBeVisible();
   await expect(tv.getByText(/Barbie Girl/)).toHaveCount(0);
   await click(h, "Відкрити прийом");
+  await expect.poll(() => sounds("audio-30")).toBe(1);
+  await click(second, "Я знаю!");
+  await expect.poll(() => sounds("ended-30")).toBe(1);
+  await click(h, "Ні　×");
+  await expect.poll(() => sounds("audio-30")).toBe(2);
   await click(player, "Я знаю!");
+  await expect.poll(() => sounds("ended-30")).toBe(2);
   await click(h, "+2");
   await expect(tv.getByText("Barbie Girl · Aqua")).toBeVisible();
   expect(saved().live.points["0"]).toBe(2);
-  await Promise.all([player.close(), tv.close(), h.close()]);
+  await Promise.all([second.close(), player.close(), tv.close(), h.close()]);
 });
 
 test("Справжня пісня · довгі назви, прихований оригінал і +2", async ({
