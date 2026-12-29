@@ -119,7 +119,7 @@ const http = createServer(async (req, res) => {
   }
   if (
     loop &&
-    (/^\/(?:win|miss)-joke[1-4]\.mp3$/.test(path) ||
+    (/^\/(?:win|miss)-joke[1-8]\.mp3$/.test(path) ||
       [
         "/countdown.mp3",
         "/win.mp3",

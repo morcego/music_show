@@ -464,10 +464,11 @@ let ctx: AudioContext | undefined,
   generation = 0,
   timer: number;
 const verdictClips = { win: ["win", "win2"], miss: ["miss", "miss2"] } as const;
+const jokeOrder = [5, 1, 6, 2, 7, 3, 8, 4] as const;
 const spokenClips = {
-  win: ["win-joke1", "win-joke2", "win-joke3", "win-joke4"],
-  miss: ["miss-joke1", "miss-joke2", "miss-joke3", "miss-joke4"],
-} as const;
+  win: jokeOrder.map((i) => `win-joke${i}` as const),
+  miss: jokeOrder.map((i) => `miss-joke${i}` as const),
+};
 type Verdict = keyof typeof verdictClips;
 type Track =
   | (typeof spokenClips)[Verdict][number]
