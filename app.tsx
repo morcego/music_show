@@ -8,7 +8,7 @@ import {
   Editor,
   Canvas,
   useCue,
-  useVerdictSound,
+  useGameSounds,
   useCountdown,
   unlock,
   rounds,
@@ -326,7 +326,7 @@ function TV({ v }: { v: State }) {
   useEffect(() => {
     if (ready && !v.audio) socket.emit("audio", true);
   }, [ready, v.audio]);
-  useVerdictSound(socket, v.questionInstanceId, v.paused);
+  useGameSounds(socket, v.questionInstanceId, v.paused);
   useCountdown(
     playing || testing,
     playing ? v.questionInstanceId + ":" + retry : "preview",

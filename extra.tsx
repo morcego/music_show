@@ -463,7 +463,7 @@ let ctx: AudioContext | undefined,
   source: AudioBufferSourceNode | undefined,
   generation = 0,
   timer: number;
-type Track = "countdown" | "win" | "miss";
+type Track = "countdown" | "win" | "miss" | "press";
 const tracks = new Map<Track, Promise<AudioBuffer | null>>();
 function loadTrack(context: AudioContext, name: Track) {
   const cached = tracks.get(name);
@@ -478,7 +478,7 @@ function loadTrack(context: AudioContext, name: Track) {
   tracks.set(name, request);
   return request;
 }
-export function useVerdictSound(
+export function useGameSounds(
   socket: Socket,
   question: string,
   paused: boolean,
@@ -499,10 +499,23 @@ export function useVerdictSound(
       current.connect(context.destination);
       current.start();
     }
+    async function press() {
+      const context = ctx;
+      if (context?.state !== "running") return;
+      const token = version;
+      const buffer = await loadTrack(context, "press");
+      if (!buffer || token !== version) return;
+      const button = context.createBufferSource();
+      button.buffer = buffer;
+      button.connect(context.destination);
+      button.start();
+    }
+    socket.on("buttonPress", press);
     socket.on("verdictSound", play);
     return () => {
       version++;
       current?.stop();
+      socket.off("buttonPress", press);
       socket.off("verdictSound", play);
     };
   }, [socket, question, paused]);
@@ -574,7 +587,7 @@ export function useCountdown(
 export async function unlock() {
   if (!ctx || ctx.state === "closed") ctx = new AudioContext();
   await ctx.resume();
-  for (const name of ["countdown", "win", "miss"] as const)
+  for (const name of ["countdown", "win", "miss", "press"] as const)
     void loadTrack(ctx, name);
   return ctx.state === "running";
 }

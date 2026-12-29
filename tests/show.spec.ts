@@ -79,7 +79,10 @@ async function trackSounds(tv: Page) {
   await tv.evaluate(() => {
     const original = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
-      const seconds = Math.round(this.buffer?.duration ?? 0);
+      const seconds =
+        this.buffer && this.buffer.duration < 0.25
+          ? "press"
+          : Math.round(this.buffer?.duration ?? 0);
       performance.mark("audio-" + seconds);
       this.addEventListener("ended", () =>
         performance.mark("ended-" + seconds),
@@ -635,6 +638,7 @@ for (const count of [2, 3, 4, 5, 6])
       await capture(players[1], "answer-" + count);
       await click(players[1], "Я знаю!");
       await expect.poll(() => sounds("ended-30")).toBe(2);
+      await expect.poll(() => sounds("audio-press")).toBe(1);
       await players[1].reload();
       await expect(players[1].getByText("Твій хід!")).toBeVisible();
       await expect(h.locator(".host-options button").last()).toBeInViewport({
@@ -647,6 +651,7 @@ for (const count of [2, 3, 4, 5, 6])
       await expect(h.locator(".choices")).toContainText("✕ Зменшиться вдвічі");
       await answer(h, players[0], "Зросте вдвічі");
       await expect.poll(() => sounds("audio-2")).toBe(1);
+      expect(await sounds("audio-press")).toBe(2);
       await expect(players[1].getByText("✕ Не вгадали")).toBeVisible();
       await expect(players[0].getByText("✓ Правильно")).toBeVisible();
       await expect(
@@ -766,4 +771,42 @@ test("ТБ через HDMI · перевірка сигналу та прокр�
   await h.mouse.wheel(0, 600);
   await expect.poll(() => h.evaluate(() => scrollY)).toBeGreaterThan(0);
   await Promise.all([h.close(), tv.close()]);
+});
+test("Я знаю · одне клацання на ТБ за одночасних натискань", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    tv = await page(browser, "/tv", 1280, 720);
+  const sounds = await trackSounds(tv);
+  await click(tv, "Увімкнути звук і повний екран");
+  const players = await Promise.all(
+    ["Юля", "Микола"].map(async (name) => {
+      const p = await page(browser, "/play");
+      await p.locator("input").fill(name);
+      await click(p, "Увійти →");
+      await expect(p.getByText("Ти у грі!")).toBeVisible();
+      return p;
+    }),
+  );
+  await click(h, "Почати гру →");
+  await click(h, "Керування");
+  await click(h, "Пропустити раунд");
+  await click(h, "Керування");
+  await click(h, "Відкрити прийом");
+  await Promise.all(players.map((p) => p.getByText("Я знаю!").waitFor()));
+  await Promise.all(
+    players.map((p) =>
+      p.evaluate(() =>
+        document.querySelector<HTMLButtonElement>(".buzz")!.click(),
+      ),
+    ),
+  );
+  await expect.poll(() => sounds("audio-press")).toBe(1);
+  await click(h, "Ⅱ Пауза");
+  await click(h, "Продовжити");
+  expect(await sounds("audio-press")).toBe(1);
+  await click(h, "Зняти блокування");
+  await click(players[0], "Я знаю!");
+  await expect.poll(() => sounds("audio-press")).toBe(2);
+  await Promise.all([h, tv, ...players].map((p) => p.close()));
 });

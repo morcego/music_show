@@ -119,7 +119,7 @@ const http = createServer(async (req, res) => {
   }
   if (
     loop &&
-    ["/countdown.mp3", "/win.mp3", "/miss.mp3"].includes(path) &&
+    ["/countdown.mp3", "/win.mp3", "/miss.mp3", "/press.mp3"].includes(path) &&
     existsSync("dist" + path)
   ) {
     res.setHeader("Content-Type", "audio/mpeg");
@@ -406,6 +406,10 @@ io.on("connection", (s) => {
             ? g.take
             : client.role;
         act(g, role, c);
+        if (c.op === "buzz") {
+          for (const [tv, d] of clients)
+            if (d.role === "tv" && tv.data.ready) tv.emit("buttonPress");
+        }
         if (c.op === "judge" && g.pack[g.pos].options) {
           for (const [tv, d] of clients)
             if (d.role === "tv")
