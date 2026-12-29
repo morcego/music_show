@@ -81,7 +81,7 @@ async function trackSounds(tv: Page) {
     const read = Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer = async function () {
       const data = await read.call(this);
-      const clip = this.url.match(/\/(win2?|miss2?)\.mp3$/);
+      const clip = this.url.match(/\/((?:win|miss)(?:2|-joke[1-4])?)\.mp3$/);
       if (clip) names.set(data, clip[1]);
       return data;
     };
@@ -431,13 +431,19 @@ test("Святковий комплект · музика таймера в «А
   await expect.poll(() => sounds("ended-30")).toBe(1);
   await click(h, "Ні　×");
   await expect.poll(() => sounds("audio-miss")).toBe(1);
+  await expect.poll(() => sounds("audio-miss-joke1")).toBe(1);
   await expect.poll(() => sounds("audio-30")).toBe(2);
   await click(player, "Я знаю!");
   await expect.poll(() => sounds("ended-30")).toBe(2);
+  await expect.poll(() => sounds("ended-miss-joke1")).toBe(1);
   await click(h, "+2");
   await expect(tv.getByText("Barbie Girl · Aqua")).toBeVisible();
   expect(saved().live.points["0"]).toBe(2);
   await expect.poll(() => sounds("audio-win")).toBe(1);
+  expect(await sounds("audio-win-joke1")).toBe(1);
+  await click(tv, "♫ Звук");
+  await click(tv, "Озвучені жарти · увімкнено");
+  await click(tv, "♫ Звук");
   await click(h, "Далі →");
   await click(h, "Відкрити прийом");
   await click(player, "Я знаю!");
@@ -446,6 +452,14 @@ test("Святковий комплект · музика таймера в «А
   await click(second, "Я знаю!");
   await click(h, "+1");
   await expect.poll(() => sounds("audio-win2")).toBe(1);
+  expect(
+    await tv.evaluate(
+      () =>
+        performance
+          .getEntriesByType("mark")
+          .filter((m) => /^audio-(win|miss)-joke/.test(m.name)).length,
+    ),
+  ).toBe(2);
   await Promise.all([second.close(), player.close(), tv.close(), h.close()]);
 });
 

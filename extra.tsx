@@ -464,8 +464,16 @@ let ctx: AudioContext | undefined,
   generation = 0,
   timer: number;
 const verdictClips = { win: ["win", "win2"], miss: ["miss", "miss2"] } as const;
+const spokenClips = {
+  win: ["win-joke1", "win-joke2", "win-joke3", "win-joke4"],
+  miss: ["miss-joke1", "miss-joke2", "miss-joke3", "miss-joke4"],
+} as const;
 type Verdict = keyof typeof verdictClips;
-type Track = "countdown" | "press" | (typeof verdictClips)[Verdict][number];
+type Track =
+  | (typeof spokenClips)[Verdict][number]
+  | "countdown"
+  | "press"
+  | (typeof verdictClips)[Verdict][number];
 const tracks = new Map<Track, Promise<AudioBuffer | null>>();
 function loadTrack(context: AudioContext, name: Track) {
   const cached = tracks.get(name);
@@ -486,42 +494,69 @@ export function useGameSounds(
   socket: Socket,
   question: string,
   paused: boolean,
+  spoken: boolean,
 ) {
   const next = useRef({ win: 0, miss: 0 });
   useEffect(() => {
     if (paused) return;
-    let current: AudioBufferSourceNode | undefined;
+    const current = new Set<AudioBufferSourceNode>();
     let version = 0;
-    async function play(name: Track) {
+    function stop() {
+      for (const node of current) node.stop();
+      current.clear();
+      duckUntil = 0;
+    }
+    async function play(name: Track, line?: Track) {
       const context = ctx;
       if (!context) return;
       const token = ++version;
-      const buffer = await loadTrack(context, name);
-      if (!buffer || version !== token) return;
-      current?.stop();
-      current = context.createBufferSource();
-      current.buffer = buffer;
-      current.connect(context.destination);
-      duckUntil = name === "press" ? 0 : context.currentTime + buffer.duration;
-      current.start();
+      stop();
+      const [effect, voice] = await Promise.all([
+        loadTrack(context, name),
+        line ? loadTrack(context, line) : null,
+      ]);
+      if (version !== token) return;
+      function start(
+        ctx: AudioContext,
+        buffer: AudioBuffer,
+        level: number,
+        delay: number,
+      ) {
+        const source = ctx.createBufferSource();
+        const volume = ctx.createGain();
+        volume.gain.value = level;
+        source.buffer = buffer;
+        source.connect(volume).connect(ctx.destination);
+        current.add(source);
+        source.onended = () => current.delete(source);
+        source.start(ctx.currentTime + delay);
+      }
+      if (effect) start(context, effect, voice ? 0.23 : 1, 0);
+      if (voice) start(context, voice, 1, 0.12);
+      if (name !== "press")
+        duckUntil =
+          context.currentTime +
+          Math.max(effect?.duration ?? 0, (voice?.duration ?? 0) + 0.12);
     }
     const press = () => play("press");
     function verdict(result: Verdict) {
-      const clips = verdictClips[result];
-      const index = next.current[result];
-      next.current[result] = (index + 1) % clips.length;
-      void play(clips[index]);
+      const clips = verdictClips[result],
+        lines = spokenClips[result];
+      const index = next.current[result]++;
+      void play(
+        clips[index % clips.length],
+        spoken ? lines[index % lines.length] : undefined,
+      );
     }
     socket.on("buttonPress", press);
     socket.on("verdictSound", verdict);
     return () => {
       version++;
-      current?.stop();
-      duckUntil = 0;
+      stop();
       socket.off("buttonPress", press);
       socket.off("verdictSound", verdict);
     };
-  }, [socket, question, paused]);
+  }, [socket, question, paused, spoken]);
 }
 export function useCountdown(
   active: boolean,
@@ -600,6 +635,8 @@ export async function unlock() {
     "press",
     ...verdictClips.win,
     ...verdictClips.miss,
+    ...spokenClips.win,
+    ...spokenClips.miss,
   ] as const)
     void loadTrack(ctx, name);
   return ctx.state === "running";

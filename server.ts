@@ -119,14 +119,15 @@ const http = createServer(async (req, res) => {
   }
   if (
     loop &&
-    [
-      "/countdown.mp3",
-      "/win.mp3",
-      "/win2.mp3",
-      "/miss.mp3",
-      "/miss2.mp3",
-      "/press.mp3",
-    ].includes(path) &&
+    (/^\/(?:win|miss)-joke[1-4]\.mp3$/.test(path) ||
+      [
+        "/countdown.mp3",
+        "/win.mp3",
+        "/win2.mp3",
+        "/miss.mp3",
+        "/miss2.mp3",
+        "/press.mp3",
+      ].includes(path)) &&
     existsSync("dist" + path)
   ) {
     res.setHeader("Content-Type", "audio/mpeg");

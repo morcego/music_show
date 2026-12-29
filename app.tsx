@@ -335,6 +335,9 @@ function TV({ v }: { v: State }) {
     [level, setLevel] = useState(
       Number(localStorage.getItem("musicLevel") ?? 75),
     ),
+    [spoken, setSpoken] = useState(
+      localStorage.getItem("spokenJokes") !== "off",
+    ),
     [testing, setTesting] = useState(false),
     [retry, setRetry] = useState(0);
   const playing =
@@ -385,7 +388,7 @@ function TV({ v }: { v: State }) {
   useEffect(() => {
     if (ready && !v.audio) socket.emit("audio", true);
   }, [ready, v.audio]);
-  useGameSounds(socket, v.questionInstanceId, v.paused);
+  useGameSounds(socket, v.questionInstanceId, v.paused, spoken);
   useCountdown(
     playing || testing,
     playing ? v.questionInstanceId + ":" + retry : "preview",
@@ -457,6 +460,15 @@ function TV({ v }: { v: State }) {
                 }}
               />
             </label>
+            <button
+              aria-pressed={spoken}
+              onClick={() => {
+                localStorage.setItem("spokenJokes", spoken ? "off" : "on");
+                setSpoken(!spoken);
+              }}
+            >
+              Озвучені жарти · {spoken ? "увімкнено" : "вимкнено"}
+            </button>
             <button
               className="primary"
               onClick={async () => {
