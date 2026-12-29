@@ -10,6 +10,7 @@ import {
   envelope,
   fresh,
   freeze,
+  revealNextOption,
   id,
   join,
   view,
@@ -64,6 +65,7 @@ if (saved) {
   for (const g of [state.live, state.demo]) {
     if (!["LOBBY", "FINISHED"].includes(g.phase)) g.paused = true;
     g.due = 0;
+    g.optionDue = 0;
     g.auto = false;
     g.take = -1;
     g.revision++;
@@ -114,6 +116,16 @@ const http = createServer(async (req, res) => {
         qr: await QR.toDataURL(url() + "/host#" + capability),
       }),
     );
+  }
+  if (
+    loop &&
+    ["/countdown.mp3", "/win.mp3", "/miss.mp3"].includes(path) &&
+    existsSync("dist" + path)
+  ) {
+    res.setHeader("Content-Type", "audio/mpeg");
+    return createReadStream("dist" + path)
+      .on("error", () => res.destroy())
+      .pipe(res);
   }
   const asset = media.get(path);
   if (loop && asset && files().includes(asset)) {
@@ -394,6 +406,11 @@ io.on("connection", (s) => {
             ? g.take
             : client.role;
         act(g, role, c);
+        if (c.op === "judge" && g.pack[g.pos].options) {
+          for (const [tv, d] of clients)
+            if (d.role === "tv")
+              tv.emit("verdictSound", g.phase === "REVEALED" ? "win" : "miss");
+        }
         if (s.data.controller) g.step = false;
       }
       if (c.op === "clip") {
@@ -430,6 +447,7 @@ function message(e: unknown) {
 export const botSecret = id();
 setInterval(() => {
   const g = game();
+  if (revealNextOption(g)) return commit();
   if (g.due && Date.now() >= g.due) {
     act(g, "host", {
       sessionId: g.sessionId,
@@ -443,7 +461,10 @@ setInterval(() => {
 }, 80);
 setInterval(() => {
   const g = game();
-  if (g.due) {
+  if (g.optionDue) {
+    g.optionLeft = Math.max(0, g.optionDue - Date.now());
+    persist();
+  } else if (g.due) {
     g.left = Math.max(0, g.due - Date.now());
     persist();
   }

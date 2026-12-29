@@ -4,7 +4,15 @@ import { io } from "socket.io-client";
 import QR from "qrcode";
 import type { view } from "./game.ts";
 import "./style.css";
-import { Editor, Canvas, useCue, unlock, rounds } from "./extra.tsx";
+import {
+  Editor,
+  Canvas,
+  useCue,
+  useVerdictSound,
+  useCountdown,
+  unlock,
+  rounds,
+} from "./extra.tsx";
 type State = ReturnType<typeof view> & {
   image?: string;
   warning?: string;
@@ -280,6 +288,17 @@ function TV({ v }: { v: State }) {
   useEffect(() => {
     if (ready && !v.audio) socket.emit("audio", true);
   }, [ready, v.audio]);
+  useVerdictSound(socket, v.questionInstanceId, v.paused);
+  useCountdown(
+    ready &&
+      v.timerMusic &&
+      !!v.options &&
+      p === "OPEN" &&
+      v.running &&
+      !v.paused,
+    v.questionInstanceId,
+    v.left,
+  );
   const finalReveal = show && v.round === 7;
   const scores = finalReveal
     ? v.rows.toSorted((a, b) => a.points - a.delta - (b.points - b.delta))
@@ -402,7 +421,7 @@ function TV({ v }: { v: State }) {
       ) : v.round === 5 && !buzz && !show ? (
         <Canvas lines={v.strokes} />
       ) : (
-        <div key={p + v.pos} className="copy">
+        <div key={(v.options && !show ? "quiz" : p) + v.pos} className="copy">
           <div className="tag">
             {lobby
               ? v.online.filter(Boolean).length + " із 7 на місці"
@@ -464,9 +483,11 @@ function TV({ v }: { v: State }) {
                         : "Ва-банк"
                       : p === "OPEN"
                         ? v.options
-                          ? "Оберіть відповідь"
+                          ? "Знаєте відповідь? Натисніть «Я знаю!»"
                           : "Впізнали? Тисніть кнопку!"
-                        : "Чекаємо на сигнал"}
+                        : p === "OPTIONS"
+                          ? "Варіант " + v.options?.length + " з 4"
+                          : "Чекаємо на сигнал"}
           </p>
           {!show &&
             v.options?.map((x, i) => (
@@ -474,7 +495,7 @@ function TV({ v }: { v: State }) {
                 {i + 1}. {x}
               </div>
             ))}
-          {v.running && [1, 6, 7, 8].includes(v.round) && (
+          {v.running && [6, 7].includes(v.round) && (
             <p className="lime">
               Прийнято · {v.amount}/{v.target}
             </p>
@@ -563,8 +584,10 @@ function TimeBar({ v }: { v: State }) {
 function StartTimer({ v }: { v: State }) {
   const [seconds, setSeconds] = useState("");
   if (v.round === 5) return B("Почати малювання", "open", null, "primary");
-  const label =
-    v.round === 7
+  const preview = v.options && v.phase === "READY";
+  const label = preview
+    ? "Показати варіанти"
+    : v.round === 7
       ? "Відкрити ставки"
       : v.round === 6
         ? "Голосувати"
@@ -594,7 +617,9 @@ function StartTimer({ v }: { v: State }) {
       >
         <span>{label}</span>
         <span className="start-clock">
-          ▶ Запустити таймер · {seconds || remaining} с
+          {" "}
+          {preview ? "Кожні 2,5 с · потім таймер" : "▶ Запустити таймер ·"}{" "}
+          {seconds || remaining} с
         </span>
       </button>
     </>
@@ -650,42 +675,48 @@ function Host({ v }: { v: State }) {
           {v.mean ? " · " + v.mean.toFixed(1) : ""}
         </p>
       )}
-      {[1, 7, 8].includes(v.round) && !rank && (
+      {p === "OPTIONS" && (
+        <p className="lime" role="status">
+          Варіант {v.options?.length} з 4 · потім таймер на {v.duration / 1000}{" "}
+          с
+        </p>
+      )}
+      {v.round === 7 && !rank && (
         <p>
           Прийнято · {v.amount}/{v.rows.length}
         </p>
       )}
-      {v.choiceReport && !rank && p !== "READY" && (
-        <div className="choices" aria-live="polite">
-          {v.choiceReport.map((x) => (
-            <div key={x.name} data-recorded={x.answer ? true : undefined}>
-              <b>{x.name}</b>{" "}
-              <span
-                className={
-                  x.answer ? (x.correct ? "lime" : "incorrect") : "muted"
-                }
-              >
-                {x.answer
-                  ? (x.correct ? "✓ " : "✕ ") + x.answer
-                  : p === "OPEN"
-                    ? "Чекаємо…"
-                    : "Без відповіді"}
-              </span>
-              {p === "REVEALED" && (
-                <strong>
-                  {x.delta > 0 ? "+" : ""}
-                  {x.delta} б.
-                </strong>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      {v.options && p === "OPEN" && !v.paused && v.amount === v.target && (
-        <p role="status" className="lime complete">
-          Усі відповіли. Розкрийте відповідь, щоб нарахувати бали.
-        </p>
-      )}
+      {v.choiceReport &&
+        !rank &&
+        ["OPEN", "LOCKED", "REVEALED"].includes(p) &&
+        v.amount > 0 && (
+          <div className="choices" aria-live="polite">
+            {v.choiceReport
+              .filter((x) => x.answer)
+              .map((x) => (
+                <div key={x.name} data-recorded={x.answer ? true : undefined}>
+                  <b>{x.name}</b>{" "}
+                  <span
+                    className={
+                      x.answer ? (x.correct ? "lime" : "incorrect") : "muted"
+                    }
+                  >
+                    {x.answer
+                      ? (x.correct ? "✓ " : "✕ ") + x.answer
+                      : p === "OPEN"
+                        ? "Чекаємо…"
+                        : "Без відповіді"}
+                  </span>
+                  {p === "REVEALED" && (
+                    <strong>
+                      {x.delta > 0 ? "+" : ""}
+                      {x.delta} б.
+                    </strong>
+                  )}
+                </div>
+              ))}
+          </div>
+        )}
       {p === "LOCKED" && !v.paused && (
         <p className="lime">{v.left > 0 ? "Прийом закрито" : "Час вийшов"}</p>
       )}
@@ -808,7 +839,7 @@ function Host({ v }: { v: State }) {
               "demo",
               ["race"],
               "flat",
-              !["OPEN", "DRAW"].includes(p) || !!v.options,
+              !["OPEN", "DRAW"].includes(p),
             )}
             {B("Швидкість ×" + t.speed, "demo", ["speed"])}
             {B(
@@ -816,7 +847,7 @@ function Host({ v }: { v: State }) {
               "demo",
               ["miss"],
               "pink",
-              ![2, 3, 4, 5].includes(v.round) ||
+              ![1, 2, 3, 4, 5, 8].includes(v.round) ||
                 !["READY", "OPEN", "DRAW", "BUZZED"].includes(p),
             )}
             {!lobby && !rank && B("Повторити питання", "repeat")}
@@ -886,6 +917,11 @@ function Host({ v }: { v: State }) {
           <details>
             <summary>Звуки</summary>
             <div className="stack">
+              {B(
+                "Музика таймера · " + (v.timerMusic ? "увімкнено" : "вимкнено"),
+                "timerMusic",
+                !v.timerMusic,
+              )}
               {["Оплески", "Сміх", "Барабан", "Цвіркуни", "Провал"].map(
                 (x, i) => B(x, "sound", i),
               )}
@@ -982,7 +1018,22 @@ function Host({ v }: { v: State }) {
             )}
             {p === "BUZZED" && (
               <>
-                {[3, 4].includes(v.round) ? (
+                {v.options ? (
+                  <>
+                    <small>Який варіант названо?</small>
+                    <div className="host-options">
+                      {v.options.map((x, i) => (
+                        <button
+                          className="flat"
+                          key={i}
+                          onClick={() => send("judge", i)}
+                        >
+                          <span>{i + 1}</span> <b>{x}</b>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ) : [3, 4].includes(v.round) ? (
                   <>
                     <small>
                       {v.round === 3
@@ -998,15 +1049,14 @@ function Host({ v }: { v: State }) {
                 ) : (
                   B("Так　+" + v.price, "judge", true, "primary")
                 )}
-                {B("Ні　×", "judge", false, "pink")}
+                {!v.options && B("Ні　×", "judge", false, "pink")}
                 {B("Зняти блокування", "release")}
               </>
             )}
-            {p === "OPEN" &&
-              (!v.options || v.amount < v.target) &&
-              B("Закрити прийом", "lock")}
+            {p === "OPEN" && B("Закрити прийом", "lock")}
             {(p === "CHECK" ||
               (v.round !== 7 &&
+                !(["READY", "BUZZED"].includes(p) && v.options) &&
                 ["OPEN", "READY", "LOCKED", "BUZZED", "DRAW", "VOTE"].includes(
                   p,
                 ))) &&
@@ -1043,6 +1093,26 @@ function Entry({ bet, max }: { bet: boolean; max: number }) {
         "primary",
       )}
     </>
+  );
+}
+function Buzz({ v }: { v: State }) {
+  const me = v.me,
+    p = v.phase,
+    blocked = v.blocked.includes(v.players[me].key);
+  return B(
+    blocked
+      ? "Пас"
+      : p === "BUZZED"
+        ? v.winner === me
+          ? "Твій хід!"
+          : title(v)
+        : ["OPEN", "DRAW"].includes(p) && v.allowed
+          ? "Я знаю!"
+          : "Чекай",
+    "buzz",
+    null,
+    "buzz primary",
+    !["OPEN", "DRAW"].includes(p) || !v.allowed,
   );
 }
 function Player({ v }: { v: State }) {
@@ -1114,34 +1184,32 @@ function Player({ v }: { v: State }) {
           <h3 className={v.round === 8 ? "song-artist" : undefined}>
             {v.text}
           </h3>
-          {v.captain ? (
-            v.options?.map((x, i) =>
-              B(
-                x,
-                "choice",
-                i,
-                v.choice === i ? "primary" : "flat",
-                p !== "OPEN" || v.choice !== undefined,
-              ),
-            )
-          ) : (
-            <p>
-              Відповідає капітан ·{" "}
-              {v.players.find((player) => player.key === x.key)?.name}
-            </p>
-          )}
-          <p
-            role="status"
-            className={v.choice !== undefined ? "lime accepted" : "lime"}
-          >
-            {v.choice !== undefined ? (
-              "Відповідь прийнято"
+          <div className="quiz-list">
+            {v.options.map((option, i) => (
+              <div key={i} className="quiz-option">
+                <span>{i + 1}</span>
+                {option}
+              </div>
+            ))}
+          </div>
+          {["OPEN", "BUZZED"].includes(p) && <Buzz v={v} />}
+          <p role="status" className="lime">
+            {blocked ? (
+              "Не вгадали · спробуйте в наступному питанні"
             ) : p === "READY" ? (
-              "Чекаємо, поки ведучий відкриє прийом"
+              "Чекаємо, поки ведучий покаже варіанти"
+            ) : p === "OPTIONS" ? (
+              "Варіант " + v.options.length + " з 4 · зачекайте"
             ) : p === "OPEN" ? (
               <>
                 Залишилось · <Clock v={v} />
               </>
+            ) : p === "BUZZED" ? (
+              v.winner === me ? (
+                "Назвіть відповідь уголос"
+              ) : (
+                "Відповідає " + title(v)
+              )
             ) : (
               "Прийом закрито"
             )}
@@ -1211,21 +1279,7 @@ function Player({ v }: { v: State }) {
       ) : (
         <>
           <small>Вгадай пісню</small>
-          {B(
-            blocked
-              ? "Пас"
-              : p === "BUZZED"
-                ? v.winner === me
-                  ? "Твій хід!"
-                  : title(v)
-                : ["OPEN", "DRAW"].includes(p) && v.allowed
-                  ? "Я знаю!"
-                  : "Чекай",
-            "buzz",
-            null,
-            "buzz primary",
-            !["OPEN", "DRAW"].includes(p) || !v.allowed,
-          )}
+          <Buzz v={v} />
           <p>
             {blocked
               ? "Спробуй у наступному питанні"

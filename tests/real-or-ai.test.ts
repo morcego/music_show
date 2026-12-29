@@ -1,3 +1,4 @@
+import { showChoices } from "./options.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -50,19 +51,20 @@ for (const teams of [false, true])
       if (i) run("advance");
       assert.equal(view(g, "tv").stage, 4);
       assert.equal(g.left, 20000);
-      assert.deepEqual(view(g, 0).options, q.options);
+      assert.deepEqual(view(g, 0).options, []);
       assert.equal(view(g, 0).answer, undefined);
       assert.equal(view(g, "tv").answer, undefined);
       assert.ok(view(g, "host").answer?.includes(q.answer));
       run("open");
-      assert.throws(() => run("buzz", null, 0));
-      const n = q.options!.indexOf(q.answer);
-      if (teams) assert.throws(() => run("choice", n, 1));
-      run("choice", n, 0);
-      run("choice", (n + 1) % 4, 3);
-      assert.throws(() => run("choice", n, 3));
+      showChoices(g);
+      assert.deepEqual(view(g, 0).options, q.options);
+      const correct = q.options!.indexOf(q.answer);
+      run("buzz", null, 3);
+      run("judge", (correct + 1) % 4);
+      assert.throws(() => run("buzz", null, teams ? 4 : 3));
+      run("buzz", null, 0);
+      run("judge", correct);
       assert.equal(view(g, "host").amount, 2);
-      run("reveal");
       assert.equal(
         view(g, "tv").answer,
         [q.answer, q.originalTitle].filter(Boolean).join(" · "),

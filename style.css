@@ -1072,3 +1072,44 @@ button:disabled:hover {
   border-radius: 12px;
   pointer-events: none;
 }
+.quiz-list,
+.host-options {
+  display: grid;
+  gap: 1.6cqw;
+}
+.quiz-option,
+.host-options button {
+  display: flex;
+  align-items: center;
+  gap: 2.4cqw;
+  text-align: left;
+  font-size: 4.4cqw;
+  line-height: 1.2;
+  padding: 2cqw 3cqw;
+  border-radius: 3cqw;
+  background: #ffffff10;
+}
+.quiz-option span,
+.host-options span {
+  color: var(--lime);
+  font-weight: 800;
+}
+.phone[data-quiz] .buzz {
+  width: min(52cqw, 31dvh);
+  font-size: 7cqw;
+  margin: 5cqw auto;
+}
+.phone[data-quiz] .host-options button {
+  padding: 3cqw;
+  min-height: 48px;
+  font-size: 4.6cqw;
+}
+.phone[data-quiz] .host-options button:active {
+  background: #6249a5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tv .copy:not(.standings) .rank,
+  .phone .quiz-option {
+    animation: appear 0.32s backwards;
+  }
+}

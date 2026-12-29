@@ -1,3 +1,5 @@
+import { revealNextOption } from "../game.ts";
+import { showChoices } from "./options.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { id, act, fresh, view, type Role } from "../game.ts";
@@ -32,6 +34,7 @@ function session(round: number, teams = false) {
     start() {
       cmd("advance");
       cmd("open");
+      if (g.phase === "OPTIONS") showChoices(g);
     },
   };
 }
@@ -120,10 +123,9 @@ test("Тимчасові команди та особистий рахунок",
   const { g, cmd, start } = session(1);
   cmd("temporary");
   start();
-  cmd("choice", 0, 0);
-  assert.throws(() => cmd("choice", 1, 0));
-  assert.throws(() => cmd("choice", 1, 1));
-  cmd("reveal");
+  cmd("buzz", null, 1);
+  cmd("judge", 0);
+  assert.throws(() => cmd("judge", 0));
   cmd("advance");
   assert.deepEqual(g.points, { 0: 1, 1: 1, 2: 1 });
   assert.equal(view(g, 0).teams, false);
@@ -249,18 +251,62 @@ test("Лише пульт бачить індивідуальні відпові
   cmd("advance");
   assert.throws(() => cmd("open", 4));
   cmd("open", 15);
+  showChoices(g);
   assert.equal(g.duration, 15000);
-  cmd("choice", 0, 0);
-  cmd("choice", 1, 3);
+  assert.throws(() => cmd("choice", 0, 0));
+  cmd("buzz", null, 4);
+  assert.throws(() => cmd("buzz", null, 0));
+  assert.throws(() => cmd("judge", 1, 4));
+  assert.throws(() => cmd("judge", true));
+  assert.throws(() => cmd("reveal"));
+  assert.equal(g.due, 0);
+  cmd("judge", 1);
+  assert.throws(() => cmd("buzz", null, 3));
+  assert(g.due > 0);
+  assert.equal(view(g, "tv").answer, undefined);
+  assert.equal(view(g, 0).correctOption, undefined);
+  cmd("buzz", null, 0);
+  cmd("judge", 0);
   assert(!view(g, "tv").choiceReport);
   assert(!view(g, 0).choiceReport);
   assert.deepEqual(
     view(g, "host").choiceReport?.map((x) => x.correct),
     [true, false],
   );
-  cmd("reveal");
+  assert.throws(() => cmd("reveal"));
   assert.deepEqual(
     view(g, "host").choiceReport?.map((x) => x.delta),
     [1, 0],
   );
+});
+test("Показ варіантів, пауза, пропуск і повторне відкриття", () => {
+  const { g, cmd } = session(1);
+  cmd("advance");
+  assert.throws(() => cmd("reveal"));
+  cmd("open", 5);
+  for (let i = 1; i < 4; i++) {
+    for (const role of ["tv", 0, "host"] as const) {
+      const v = view(g, role);
+      assert.deepEqual(v.options, g.pack[0].options!.slice(0, i));
+      assert.equal(v.running, false);
+      assert.equal(v.left, 5000);
+    }
+    assert.throws(() => cmd("buzz", null, 0));
+    assert.throws(() => cmd("reveal"));
+    assert(!revealNextOption(g, g.optionDue - 1));
+    cmd("pause");
+    assert(!revealNextOption(g, Date.now() + 10000));
+    cmd("pause");
+    assert(revealNextOption(g, g.optionDue));
+  }
+  assert.equal(g.phase, "OPEN");
+  assert.equal(g.left, 5000);
+  cmd("lock");
+  cmd("open");
+  assert.equal(g.phase, "OPEN");
+  const other = session(1);
+  other.cmd("advance");
+  other.cmd("open");
+  other.cmd("skip");
+  assert(!revealNextOption(other.g, Date.now() + 10000));
 });

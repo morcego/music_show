@@ -1,8 +1,9 @@
+import { showChoices } from "./options.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { issue, packSchema, ready, template } from "../content.ts";
-import { act, fresh, id, type Role } from "../game.ts";
+import { act, fresh, id, view, type Role } from "../game.ts";
 
 const load = (name: string) =>
   packSchema.parse(JSON.parse(readFileSync("packs/" + name + ".json", "utf8")));
@@ -10,7 +11,10 @@ const bank = load("music-facts-bank");
 const party = load("music-facts");
 
 test("Комплект містить 8 основних питань і шаблон наступних раундів", () => {
-  assert.deepEqual(party.filter((q) => !issue(q)), bank.slice(0, 8));
+  assert.deepEqual(
+    party.filter((q) => !issue(q)),
+    bank.slice(0, 8),
+  );
   assert.deepEqual(party.slice(8), template.slice(8));
   assert.equal(bank.length, 24);
   assert.equal(new Set(bank.map((q) => q.text)).size, bank.length);
@@ -45,10 +49,15 @@ for (const teams of [false, true]) {
     for (const [i, q] of bank.entries()) {
       run("advance");
       run("open");
+      showChoices(g);
+      assert.deepEqual(view(g, 0).options, q.options);
       const correct = q.options!.indexOf(q.answer);
-      run("choice", correct, 0);
-      run("choice", (correct + 1) % 4, 3);
-      run("reveal");
+      run("buzz", undefined, 3);
+      run("judge", (correct + 1) % 4);
+      assert.throws(() => run("buzz", undefined, teams ? 4 : 3));
+      run("buzz", undefined, 0);
+      run("judge", correct);
+      assert.equal(view(g, "host").amount, 2);
       assert.equal(g.points[teams ? "t0" : "0"], i + 1);
       assert.equal(g.points[teams ? "t1" : "3"] ?? 0, 0);
     }

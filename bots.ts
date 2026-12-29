@@ -120,7 +120,6 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
             case "VOTE":
               return send("reveal");
             case "OPEN":
-              if (v.options) return send("reveal");
               if (
                 [2, 4].includes(v.round) &&
                 !played.has(v.questionInstanceId)
@@ -134,6 +133,8 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
             case "BUZZED": {
               const yes =
                 !v.tools!.forced && (v.blocked.length > 0 || rand() > 0.35);
+              if (v.correctOption !== undefined)
+                return send("judge", (v.correctOption + (yes ? 0 : 1)) % 4);
               return send("judge", yes && v.round === 4 ? 3 : yes);
             }
           }
@@ -196,10 +197,7 @@ export function bots(port: number, g: Roster, token: string, secret: string) {
               break;
             }
           case "OPEN":
-            if (v.options) {
-              if (v.captain && v.choice === undefined)
-                later(delay, () => send("choice", Math.floor(rand() * 4)));
-            } else if (v.allowed)
+            if (v.allowed)
               later(
                 g.race
                   ? 10

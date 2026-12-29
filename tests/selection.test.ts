@@ -1,3 +1,4 @@
+import { showChoices } from "./options.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { party, playablePack, issue } from "../content.ts";
@@ -49,11 +50,9 @@ test("Святкова гра · усі комбінації раундів і �
         assert(publicState.canOpen);
         submit("open");
         if (q.options) {
-          for (let player = 0; player < size; player++) {
-            if (g.teams && ![0, 3].includes(player)) continue;
-            submit("choice", q.options.indexOf(q.answer), player);
-          }
-          submit("reveal");
+          showChoices(g);
+          submit("buzz", null, 0);
+          submit("judge", q.options.indexOf(q.answer));
         } else if (q.round === 5) {
           submit(
             "stroke",

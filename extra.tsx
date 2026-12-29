@@ -463,9 +463,94 @@ let ctx: AudioContext | undefined,
   source: AudioBufferSourceNode | undefined,
   generation = 0,
   timer: number;
+type Track = "countdown" | "win" | "miss";
+const tracks = new Map<Track, Promise<AudioBuffer | null>>();
+function loadTrack(context: AudioContext, name: Track) {
+  const cached = tracks.get(name);
+  if (cached) return cached;
+  const request = fetch("/" + name + ".mp3")
+    .then((r) => r.arrayBuffer())
+    .then((data) => context.decodeAudioData(data))
+    .catch(() => {
+      tracks.delete(name);
+      return null;
+    });
+  tracks.set(name, request);
+  return request;
+}
+export function useVerdictSound(
+  socket: Socket,
+  question: string,
+  paused: boolean,
+) {
+  useEffect(() => {
+    if (paused) return;
+    let current: AudioBufferSourceNode | undefined;
+    let version = 0;
+    async function play(name: "win" | "miss") {
+      const context = ctx;
+      if (!context) return;
+      const token = ++version;
+      const buffer = await loadTrack(context, name);
+      if (!buffer || version !== token) return;
+      current?.stop();
+      current = context.createBufferSource();
+      current.buffer = buffer;
+      current.connect(context.destination);
+      current.start();
+    }
+    socket.on("verdictSound", play);
+    return () => {
+      version++;
+      current?.stop();
+      socket.off("verdictSound", play);
+    };
+  }, [socket, question, paused]);
+}
+export function useCountdown(active: boolean, question: string, left: number) {
+  const remaining = useRef(left);
+  remaining.current = left;
+  useEffect(() => {
+    const context = ctx;
+    if (!active || !context) return;
+    const end = performance.now() + remaining.current;
+    let cancelled = false;
+    let music: AudioBufferSourceNode | undefined;
+    const volume = context.createGain();
+    void loadTrack(context, "countdown").then((buffer) => {
+      const seconds = (end - performance.now()) / 1000;
+      if (cancelled || !buffer || seconds <= 0) return;
+      const now = context.currentTime;
+      music = context.createBufferSource();
+      music.buffer = buffer;
+      music.loop = true;
+      music.connect(volume).connect(context.destination);
+      const fade = Math.min(0.25, seconds / 2);
+      volume.gain.setValueAtTime(0, now);
+      volume.gain.linearRampToValueAtTime(0.62, now + fade);
+      volume.gain.setValueAtTime(0.62, now + seconds - fade);
+      volume.gain.linearRampToValueAtTime(0, now + seconds);
+      music.start(
+        now,
+        (buffer.duration - (seconds % buffer.duration)) % buffer.duration,
+        seconds,
+      );
+    });
+    return () => {
+      cancelled = true;
+      if (!music) return;
+      const now = context.currentTime;
+      volume.gain.cancelScheduledValues(now);
+      volume.gain.setTargetAtTime(0, now, 0.015);
+      music.stop(now + 0.08);
+    };
+  }, [active, question]);
+}
 export async function unlock() {
   ctx ??= new AudioContext();
   await ctx.resume();
+  for (const name of ["countdown", "win", "miss"] as const)
+    void loadTrack(ctx, name);
   return ctx.state === "running";
 }
 export function useCue(socket: Socket, stopKey: string) {

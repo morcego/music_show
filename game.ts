@@ -50,6 +50,7 @@ export function fresh(demo = false, pack: Question[] = demoPack) {
     performances: [] as { i: number; mean: number }[],
     jokes: [...jokes],
     temporary: 0,
+    timerMusic: true,
     jokers: false,
     appeals: false,
     used: [] as string[],
@@ -76,6 +77,9 @@ export function fresh(demo = false, pack: Question[] = demoPack) {
     winner: -1,
     blocked: [] as string[],
     due: 0,
+    optionCount: 0,
+    optionDue: 0,
+    optionLeft: 0,
     left: 30000,
     duration: 30000,
     paused: false,
@@ -137,7 +141,24 @@ export function awards(g: Game) {
     i === undefined ? [] : [g.jokes[j] + " · " + g.players[i].name],
   );
 }
+const optionInterval = 2500;
+export function revealNextOption(g: Game, now = Date.now()) {
+  if (g.phase !== "OPTIONS" || g.paused || !g.optionDue || now < g.optionDue)
+    return false;
+  g.optionDue = 0;
+  g.optionCount++;
+  if (g.optionCount === g.pack[g.pos].options!.length) {
+    phase(g, "OPEN");
+  } else {
+    g.optionLeft = optionInterval;
+    g.optionDue = now + optionInterval;
+    g.revision++;
+  }
+  return true;
+}
 export function freeze(g: Game) {
+  if (g.optionDue) g.optionLeft = Math.max(0, g.optionDue - Date.now());
+  g.optionDue = 0;
   if (g.due) g.left = Math.max(0, g.due - Date.now());
   g.due = 0;
 }
@@ -148,6 +169,7 @@ export function phase(g: Game, s: string) {
     g.forced = false;
   if (s === "FINISHED") g.auto = false;
   g.revision++;
+  if (s === "OPTIONS" && !g.paused) g.optionDue = Date.now() + g.optionLeft;
   if (timed.includes(s) && !g.paused) g.due = Date.now() + g.left;
 }
 export function act(g: Game, r: Role, c: Command) {
@@ -211,11 +233,6 @@ export function act(g: Game, r: Role, c: Command) {
     check(g.players[r]);
     const k = key(g, r);
     switch (op) {
-      case "choice":
-        at("OPEN");
-        check(isChoice(round) && captain(g, r) && !(k in g.choices));
-        g.choices[k] = z.int().min(0).max(3).parse(v);
-        break;
       case "wager":
         at("WAGER");
         check(captain(g, r) && !(k in g.bets));
@@ -265,7 +282,7 @@ export function act(g: Game, r: Role, c: Command) {
         break;
       case "buzz":
         at("OPEN", "DRAW");
-        check(!isChoice(round) && eligible(g, r));
+        check(eligible(g, r));
         g.winner = r;
         phase(g, "BUZZED");
         g.attempts.push({
@@ -309,6 +326,9 @@ export function act(g: Game, r: Role, c: Command) {
         ];
         break;
       }
+      case "timerMusic":
+        g.timerMusic = z.boolean().parse(v);
+        break;
       case "rules":
         at("LOBBY");
         check(v === "joker" || v === "appeal");
@@ -345,6 +365,7 @@ export function act(g: Game, r: Role, c: Command) {
       case "skip":
         at(
           "READY",
+          "OPTIONS",
           "OPEN",
           "LOCKED",
           "REVEALED",
@@ -407,7 +428,11 @@ export function act(g: Game, r: Role, c: Command) {
           g.duration = g.left;
         }
         if (!g.left) g.duration = g.left = defaultTime(round);
-        phase(g, openPhase(g));
+        if (g.phase === "READY" && isChoice(round)) {
+          g.optionCount = 1;
+          g.optionLeft = optionInterval;
+          phase(g, "OPTIONS");
+        } else phase(g, openPhase(g));
         break;
       case "timeout":
       case "lock":
@@ -426,15 +451,21 @@ export function act(g: Game, r: Role, c: Command) {
         g.winner = -1;
         phase(g, openPhase(g));
         break;
-      case "judge":
+      case "judge": {
         at("BUZZED");
-        if (v !== false) {
+        let correct = v !== false;
+        if (isChoice(round)) {
+          const option = z.int().min(0).max(3).parse(v);
+          g.choices[key(g, g.winner)] = option;
+          correct = q.options![option] === q.answer;
+        }
+        if (correct) {
           // Legacy hosts and rehearsal bots use true for a one-point answer.
           let d: number = price(g);
           if (round === 4) d = z.int().min(1).max(3).parse(v);
           else if (round === 3 && v !== true)
             d = z.int().min(1).max(2).parse(v);
-          else z.literal(true).parse(v);
+          else if (!isChoice(round)) z.literal(true).parse(v);
           award(key(g, g.winner), d);
           if (round === 5 && !team(g)) award(key(g, g.artist), 1);
           g.attempts.at(-1)!.correct = true;
@@ -450,6 +481,7 @@ export function act(g: Game, r: Role, c: Command) {
           );
         }
         break;
+      }
       case "answers":
         at("WAGER", "BETLOCK");
         freeze(g);
@@ -464,6 +496,7 @@ export function act(g: Game, r: Role, c: Command) {
         break;
       }
       case "reveal":
+        check(!isChoice(round) || ["OPEN", "LOCKED"].includes(g.phase));
         at("OPEN", "BUZZED", "LOCKED", "READY", "DRAW", "VOTE", "CHECK");
         if (round === 7) {
           at("CHECK");
@@ -483,9 +516,6 @@ export function act(g: Game, r: Role, c: Command) {
             g.performances.push({ i: g.artist, mean: g.mean });
           }
         }
-        if (isChoice(round))
-          for (const [k, n] of Object.entries(g.choices))
-            if (q.options![n] === q.answer) award(k, price(g));
         phase(g, "REVEALED");
         break;
       case "pause":
@@ -545,7 +575,7 @@ export function act(g: Game, r: Role, c: Command) {
           at("OPEN", "DRAW");
           g.race = true;
         } else if (a === "miss") {
-          check([2, 3, 4, 5].includes(round));
+          check([1, 2, 3, 4, 5, 8].includes(round));
           at("READY", "OPEN", "BUZZED", "DRAW");
           g.forced = true;
         } else {
@@ -621,13 +651,23 @@ export function view(g: Game, r: Role) {
       : [],
     jokes: host ? g.jokes : [],
     awards: g.phase === "FINISHED" ? awards(g) : [],
+    timerMusic: g.timerMusic ?? true,
     jokers: g.jokers,
     appeals: g.appeals,
     flags: host ? g.flags : [],
     joker: me >= 0 && g.jokers && !g.used.includes(k),
     double: g.double.includes(k),
     artist: g.artist,
-    options: isChoice(q?.round) ? q?.options : undefined,
+    options: isChoice(q?.round)
+      ? q.options?.slice(
+          0,
+          g.phase === "READY"
+            ? 0
+            : g.phase === "OPTIONS"
+              ? g.optionCount
+              : undefined,
+        )
+      : undefined,
     genre: q?.round === 6 ? q.genre : undefined,
     price: price(g),
     strokes: host || r === "tv" || me === g.artist ? g.strokes : [],
@@ -643,6 +683,8 @@ export function view(g: Game, r: Role) {
     ).length,
     captain: me >= 0 && captain(g, me),
     allowed: me >= 0 && eligible(g, me),
+    correctOption:
+      host && isChoice(q?.round) ? q.options!.indexOf(q.answer) : undefined,
     choice: g.choices[k],
     choiceCorrect:
       show && isChoice(q?.round) && k in g.choices

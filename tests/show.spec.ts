@@ -75,6 +75,29 @@ async function click(p: Page, t: string) {
     .first()
     .click({ timeout: 5000 });
 }
+async function trackSounds(tv: Page) {
+  await tv.evaluate(() => {
+    const original = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const seconds = Math.round(this.buffer?.duration ?? 0);
+      performance.mark("audio-" + seconds);
+      this.addEventListener("ended", () =>
+        performance.mark("ended-" + seconds),
+      );
+      original.apply(this, args);
+    };
+  });
+  return (key: string) =>
+    tv.evaluate((k) => performance.getEntriesByName(k).length, key);
+}
+async function answer(h: Page, p: Page, option: string) {
+  await click(p, "Я знаю!");
+  await h.locator(".host-options button").filter({ hasText: option }).click();
+}
+async function openChoices(h: Page) {
+  await click(h, "Показати варіанти");
+  await expect(h.locator(".live-time")).toBeVisible({ timeout: 11000 });
+}
 async function capture(p: Page, name: string) {
   await p.evaluate(() => document.fonts.ready);
   await p.waitForTimeout(260);
@@ -154,7 +177,7 @@ for (const teams of [false, true])
     if (teams) await click(h, "Кожен за себе ⇄");
     const startGame = async () => {
       await click(h, "Почати гру →");
-      await click(h, "Відкрити прийом");
+      await openChoices(h);
     };
     const next = async () => {
       await click(h, "Далі →");
@@ -167,8 +190,7 @@ for (const teams of [false, true])
     );
     await other.reload();
     await startGame();
-    await click(artist, "Зросте вдвічі");
-    await click(h, "Розкрити відповідь");
+    await answer(h, artist, "Зросте вдвічі");
     await expect.poll(() => saved().live.points[teams ? "t0" : "0"]).toBe(1);
     await next();
     await click(h, "Відкрити прийом");
@@ -319,9 +341,8 @@ test("WebKit · iPhone", async () => {
     await p.locator("input").fill("Ліля");
     await click(p, "Увійти →");
     await click(h, "Почати гру →");
-    await click(h, "Відкрити прийом");
-    await click(p, "Зросте вдвічі");
-    await click(h, "Розкрити відповідь");
+    await openChoices(h);
+    await answer(h, p, "Зросте вдвічі");
     await expect(p.getByText("1 б.", { exact: true })).toBeVisible();
     await capture(p, "webkit");
   } finally {
@@ -381,14 +402,13 @@ test("Справжня пісня · довгі назви, прихований
   await expect(h.getByText("Комплект закріплено за грою")).toBeVisible();
   await click(h, "Керування");
   await click(h, "Почати гру →");
-  await click(h, "Відкрити прийом");
+  await openChoices(h);
   await expect(tv.getByText("Pink Floyd")).toBeVisible();
   await expect(tv.getByText(/Several Species/)).toHaveCount(0);
   await expect(player.getByRole("button").last()).toBeInViewport({ ratio: 1 });
   await expect(tv.locator(".copy .rank").last()).toBeInViewport({ ratio: 1 });
   await expect(tv.locator(".scores")).toBeInViewport({ ratio: 1 });
-  await click(player, q.answer);
-  await click(h, "Розкрити відповідь");
+  await answer(h, player, q.answer);
   await expect(tv.getByText(/Several Species/)).toBeVisible();
   expect(saved().live.points["0"]).toBe(2);
   await Promise.all([player.close(), tv.close(), h.close()]);
@@ -533,19 +553,39 @@ test("Таймер і результати «Музичних фактів» н�
   await click(p, "Увійти →");
   await click(h, "Почати гру →");
   await expect(p.getByText(/поки ведучий/)).toBeVisible();
-  await expect(p.getByText("Зросте вдвічі")).toBeDisabled();
+  const tv = await page(browser, "/tv", 1280, 720);
+  await click(tv, "Увімкнути звук і повний екран");
+  await expect(p.getByText("Зросте вдвічі")).toHaveCount(0);
+  await expect(tv.locator(".copy .rank")).toHaveCount(0);
   await h.getByLabel("Тривалість").selectOption("5");
   await capture(h, "quiz-ready");
-  await click(h, "▶ Запустити таймер · 5 с");
+  await click(h, "Показати варіанти");
+  for (let i = 1; i <= 4; i++) {
+    await expect(tv.locator(".copy .rank")).toHaveCount(i, { timeout: 4200 });
+    await expect(p.locator(".quiz-option")).toHaveCount(i);
+    if (i < 4) {
+      await expect(p.locator(".buzz")).toHaveCount(0);
+      await expect(h.locator(".live-time")).toHaveCount(0);
+    }
+    if (i === 2) {
+      await click(h, "Ⅱ Пауза");
+      await p.reload();
+      await click(h, "Продовжити");
+      await expect(p.locator(".quiz-option")).toHaveCount(2);
+      await capture(p, "quiz-preview");
+      await capture(tv, "quiz-tv");
+    }
+  }
   await expect(h.getByText(/Прийом відкрито · 5 с/)).toBeVisible();
-  await click(p, "Зросте вдвічі");
-  await expect(h.locator(".choices")).toContainText("Оля");
+  await click(p, "Я знаю!");
+  await expect(h.locator(".live-time")).toHaveCount(0);
+  await expect(h.locator(".host-options button")).toHaveCount(4);
+  await capture(h, "quiz-judge");
+  await h.locator(".host-options button").first().click();
   await expect(h.locator(".choices")).toContainText("✓ Зросте вдвічі");
-  await expect(p.getByText("Відповідь прийнято")).toBeVisible();
-  await capture(h, "quiz-open");
-  await expect(h.getByText("Час вийшов")).toBeVisible({ timeout: 6500 });
-  await click(h, "Розкрити відповідь");
   await expect(h.locator(".choices")).toContainText("+1 б.");
+  await expect(p.getByText("✓ Правильно")).toBeVisible();
+  await tv.close();
   await Promise.all([h.close(), p.close()]);
 });
 for (const count of [2, 3, 4, 5, 6])
@@ -555,6 +595,7 @@ for (const count of [2, 3, 4, 5, 6])
       const h = await hostPage(browser),
         tv = await page(browser, "/tv", 1280, 720);
       await h.setViewportSize({ width: 360, height: 740 });
+      const sounds = await trackSounds(tv);
       await click(tv, "Увімкнути звук і повний екран");
       const players = await Promise.all(
         Array.from({ length: count }, async (_, i) => {
@@ -581,41 +622,40 @@ for (const count of [2, 3, 4, 5, 6])
       await expect(h.getByText("Почати гру →")).toBeDisabled();
       await click(h, "Команди 3 + 4 ⇄");
       await click(h, "Почати гру →");
-      await click(h, "Відкрити прийом");
+      await openChoices(h);
+      await expect.poll(() => sounds("audio-30")).toBe(1);
       await click(h, "Ⅱ Пауза");
+      await expect.poll(() => sounds("ended-30")).toBe(1);
       await expect(players[0].getByText("Пауза")).toBeVisible();
       const left = saved().live.left;
       await h.reload();
       await click(h, "Продовжити");
       await expect.poll(() => saved().live.paused).toBe(false);
       expect(saved().live.due - Date.now()).toBeLessThanOrEqual(left);
-      await Promise.all(
-        players.map((p, i) =>
-          click(p, i % 2 ? "Зменшиться вдвічі" : "Зросте вдвічі"),
-        ),
-      );
-      await expect(h.locator(".choices [data-recorded]")).toHaveCount(count);
-      await players[0].reload();
-      await expect(players[0].getByText("Відповідь прийнято")).toBeVisible();
-      await expect(players[0].getByText("Зменшиться вдвічі")).toBeDisabled();
-      await expect(h.getByText(/Усі відповіли/)).toBeInViewport({ ratio: 1 });
-      await capture(h, "quiz-" + count);
       await capture(players[1], "answer-" + count);
-      await expect(h.getByText("Розкрити відповідь")).toBeInViewport({
+      await click(players[1], "Я знаю!");
+      await expect.poll(() => sounds("ended-30")).toBe(2);
+      await players[1].reload();
+      await expect(players[1].getByText("Твій хід!")).toBeVisible();
+      await expect(h.locator(".host-options button").last()).toBeInViewport({
         ratio: 1,
       });
-      await click(h, "Розкрити відповідь");
+      await capture(h, "quiz-" + count);
+      await h.locator(".host-options button").nth(1).click();
+      await expect.poll(() => sounds("audio-3")).toBe(1);
+      await expect(players[1].getByText("Пас")).toBeDisabled();
+      await expect(h.locator(".choices")).toContainText("✕ Зменшиться вдвічі");
+      await answer(h, players[0], "Зросте вдвічі");
+      await expect.poll(() => sounds("audio-2")).toBe(1);
       await expect(players[1].getByText("✕ Не вгадали")).toBeVisible();
       await expect(players[0].getByText("✓ Правильно")).toBeVisible();
       await expect(
         h.locator(".choices strong", { hasText: "+1 б." }),
-      ).toHaveCount(Math.ceil(count / 2));
+      ).toHaveCount(1);
       await capture(players[1], "miss-" + count);
       await capture(tv, "tvReveal-" + count);
       await click(h, "Далі →");
-      await expect(
-        players[1].getByText(Math.ceil(count / 2) + 1 + " місце"),
-      ).toBeVisible();
+      await expect(players[1].getByText("2 місце")).toBeVisible();
       await Promise.all([...players, tv, h].map((p) => p.close()));
     },
   );
@@ -638,4 +678,33 @@ test("Приватний QR одноразовий, гостьовий код в
   await h.reload();
   await expect(h.getByText("Пульт")).toBeVisible();
   await Promise.all([h.close(), setup.close(), rejected.close()]);
+});
+test("Тиша до четвертого варіанта, перемикач музики й тайм-аут", async ({
+  browser,
+}) => {
+  const h = await hostPage(browser),
+    p = await page(browser, "/play"),
+    tv = await page(browser, "/tv", 1280, 720);
+  const sounds = await trackSounds(tv);
+  await click(tv, "Увімкнути звук і повний екран");
+  await p.locator("input").fill("Оля");
+  await click(p, "Увійти →");
+  await click(h, "Почати гру →");
+  await h.getByLabel("Тривалість").selectOption("5");
+  await click(h, "Показати варіанти");
+  await expect(p.locator(".quiz-option")).toHaveCount(3, { timeout: 7500 });
+  expect(await sounds("audio-30")).toBe(0);
+  await expect.poll(() => sounds("audio-30")).toBe(1);
+  await click(h, "Керування");
+  await click(h, "Звуки");
+  await click(h, "Музика таймера · увімкнено");
+  await expect.poll(() => sounds("ended-30")).toBe(1);
+  await click(h, "Музика таймера · вимкнено");
+  await expect.poll(() => sounds("audio-30")).toBe(2);
+  await expect(h.getByText("Час вийшов")).toBeVisible();
+  await expect.poll(() => sounds("ended-30")).toBe(2);
+  await expect(p.locator(".buzz")).toHaveCount(0);
+  await click(h, "Розкрити відповідь");
+  expect(saved().live.points).toEqual({});
+  await Promise.all([p, h, tv].map((x) => x.close()));
 });
