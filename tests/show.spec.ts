@@ -77,12 +77,28 @@ async function click(p: Page, t: string) {
 }
 async function trackSounds(tv: Page) {
   await tv.evaluate(() => {
+    const names = new WeakMap<object, string>();
+    const read = Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer = async function () {
+      const data = await read.call(this);
+      const clip = this.url.match(/\/(win2?|miss2?)\.mp3$/);
+      if (clip) names.set(data, clip[1]);
+      return data;
+    };
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (...args) {
+      const buffer = await decode.apply(this, args);
+      const name = names.get(args[0]);
+      if (name) names.set(buffer, name);
+      return buffer;
+    };
     const original = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       const seconds =
-        this.buffer && Math.abs(this.buffer.duration - 1.6) < 0.05
+        (this.buffer && names.get(this.buffer)) ||
+        (this.buffer && Math.abs(this.buffer.duration - 1.6) < 0.05
           ? "press"
-          : Math.round(this.buffer?.duration ?? 0);
+          : Math.round(this.buffer?.duration ?? 0));
       performance.mark("audio-" + seconds);
       this.addEventListener("ended", () =>
         performance.mark("ended-" + seconds),
@@ -414,12 +430,22 @@ test("Святковий комплект · музика таймера в «А
   await click(second, "Я знаю!");
   await expect.poll(() => sounds("ended-30")).toBe(1);
   await click(h, "Ні　×");
+  await expect.poll(() => sounds("audio-miss")).toBe(1);
   await expect.poll(() => sounds("audio-30")).toBe(2);
   await click(player, "Я знаю!");
   await expect.poll(() => sounds("ended-30")).toBe(2);
   await click(h, "+2");
   await expect(tv.getByText("Barbie Girl · Aqua")).toBeVisible();
   expect(saved().live.points["0"]).toBe(2);
+  await expect.poll(() => sounds("audio-win")).toBe(1);
+  await click(h, "Далі →");
+  await click(h, "Відкрити прийом");
+  await click(player, "Я знаю!");
+  await click(h, "Ні　×");
+  await expect.poll(() => sounds("audio-miss2")).toBe(1);
+  await click(second, "Я знаю!");
+  await click(h, "+1");
+  await expect.poll(() => sounds("audio-win2")).toBe(1);
   await Promise.all([second.close(), player.close(), tv.close(), h.close()]);
 });
 
@@ -687,11 +713,11 @@ for (const count of [2, 3, 4, 5, 6])
       });
       await capture(h, "quiz-" + count);
       await h.locator(".host-options button").nth(1).click();
-      await expect.poll(() => sounds("audio-3")).toBe(1);
+      await expect.poll(() => sounds("audio-miss")).toBe(1);
       await expect(players[1].getByText("Пас")).toBeDisabled();
       await expect(h.locator(".choices")).toContainText("✕ Зменшиться вдвічі");
       await answer(h, players[0], "Зросте вдвічі");
-      await expect.poll(() => sounds("audio-2")).toBe(1);
+      await expect.poll(() => sounds("audio-win")).toBe(1);
       expect(await sounds("audio-press")).toBe(2);
       await expect(players[1].getByText("✕ Не вгадали")).toBeVisible();
       await expect(players[0].getByText("✓ Правильно")).toBeVisible();

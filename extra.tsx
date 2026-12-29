@@ -463,7 +463,9 @@ let ctx: AudioContext | undefined,
   source: AudioBufferSourceNode | undefined,
   generation = 0,
   timer: number;
-type Track = "countdown" | "win" | "miss" | "press";
+const verdictClips = { win: ["win", "win2"], miss: ["miss", "miss2"] } as const;
+type Verdict = keyof typeof verdictClips;
+type Track = "countdown" | "press" | (typeof verdictClips)[Verdict][number];
 const tracks = new Map<Track, Promise<AudioBuffer | null>>();
 function loadTrack(context: AudioContext, name: Track) {
   const cached = tracks.get(name);
@@ -478,16 +480,19 @@ function loadTrack(context: AudioContext, name: Track) {
   tracks.set(name, request);
   return request;
 }
+// Keep the clock running while the TV plays a wrong-answer cue.
+let duckUntil = 0;
 export function useGameSounds(
   socket: Socket,
   question: string,
   paused: boolean,
 ) {
+  const next = useRef({ win: 0, miss: 0 });
   useEffect(() => {
     if (paused) return;
     let current: AudioBufferSourceNode | undefined;
     let version = 0;
-    async function play(name: "press" | "win" | "miss") {
+    async function play(name: Track) {
       const context = ctx;
       if (!context) return;
       const token = ++version;
@@ -497,16 +502,24 @@ export function useGameSounds(
       current = context.createBufferSource();
       current.buffer = buffer;
       current.connect(context.destination);
+      duckUntil = name === "press" ? 0 : context.currentTime + buffer.duration;
       current.start();
     }
     const press = () => play("press");
+    function verdict(result: Verdict) {
+      const clips = verdictClips[result];
+      const index = next.current[result];
+      next.current[result] = (index + 1) % clips.length;
+      void play(clips[index]);
+    }
     socket.on("buttonPress", press);
-    socket.on("verdictSound", play);
+    socket.on("verdictSound", verdict);
     return () => {
       version++;
       current?.stop();
+      duckUntil = 0;
       socket.off("buttonPress", press);
-      socket.off("verdictSound", play);
+      socket.off("verdictSound", verdict);
     };
   }, [socket, question, paused]);
 }
@@ -550,7 +563,12 @@ export function useCountdown(
       music.connect(volume).connect(master);
       const fade = Math.min(0.25, seconds / 2);
       volume.gain.setValueAtTime(0, now);
-      volume.gain.linearRampToValueAtTime(1, now + fade);
+      const quietEnd = Math.min(duckUntil, now + seconds - fade);
+      if (quietEnd > now + 2 * fade) {
+        volume.gain.linearRampToValueAtTime(0.15, now + fade);
+        volume.gain.setValueAtTime(0.15, quietEnd - fade);
+        volume.gain.linearRampToValueAtTime(1, quietEnd);
+      } else volume.gain.linearRampToValueAtTime(1, now + fade);
       volume.gain.setValueAtTime(1, now + seconds - fade);
       volume.gain.linearRampToValueAtTime(0, now + seconds);
       music.start(
@@ -577,7 +595,12 @@ export function useCountdown(
 export async function unlock() {
   if (!ctx || ctx.state === "closed") ctx = new AudioContext();
   await ctx.resume();
-  for (const name of ["countdown", "win", "miss", "press"] as const)
+  for (const name of [
+    "countdown",
+    "press",
+    ...verdictClips.win,
+    ...verdictClips.miss,
+  ] as const)
     void loadTrack(ctx, name);
   return ctx.state === "running";
 }
