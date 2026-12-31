@@ -7,7 +7,14 @@
     "dev": "vite build && node --watch server.ts",
     "build": "tsc && vite build",
     "start": "node server.ts",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "music:list": "node tools/apple-music/cli.mjs list",
+    "music:search": "node tools/apple-music/cli.mjs search",
+    "music:match": "node tools/apple-music/cli.mjs match",
+    "music:tracks": "node tools/apple-music/cli.mjs tracks",
+    "music:play": "node tools/apple-music/cli.mjs play",
+    "music:stop": "node tools/apple-music/cli.mjs stop",
+    "music:test": "node tools/apple-music/cli.mjs test"
   },
   "keywords": [],
   "author": "",
