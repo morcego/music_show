@@ -110,6 +110,10 @@ async function main() {
   if (process.platform !== "darwin") throw Error("Requires macOS and Music.app.");
   const counts = { list: 0, search: 2, match: 0, tracks: 1, play: 3, stop: 0, test: 1 };
   if (args.length !== counts[op]) throw Error("Expected list | search ARTIST TITLE | match | tracks NAME | play ID OFFSET SECONDS | stop | test ID");
+  if (op === "list" || op === "tracks") {
+    console.log(await script("library", [op, ...args]));
+    return;
+  }
   if (op === "stop") return stop();
   if (op === "search" || op === "match") {
     const tracks = tracksFrom(JSON.parse(await script("scan", [], 180000)));

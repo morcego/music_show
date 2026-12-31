@@ -7,6 +7,36 @@ const normalize = s => (s ?? "").normalize("NFKC").toLowerCase()
   .replace(/[’‘ʼ'`]/gu, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 const key = (artist, title) => JSON.stringify([normalize(artist), normalize(title)]);
 
+// Only translate titles for a known artist. Preserve live, remix and other versions.
+const artists = new Map([
+  ["скрябін", "skryabin"], ["океан ельзи", "okean elzy"],
+  ["воплі відоплясова", "vopli vidopliasova"], ["руслана", "ruslana"],
+  ["вєрка сердючка", "verka serduchka"], ["софія ротару", "sofiya rotaru"],
+  ["потап і настя", "potap nastya"], ["потап и настя", "potap nastya"]
+]);
+const translated = new Map([
+  ["vopli vidopliasova", ["весна", "spring"]],
+  ["kazka", ["плакала", "cry"]],
+  ["ruslana", ["дикі танці", "wild dances"]]
+]);
+
+function canonicalArtist(name) {
+  const a = normalize(name);
+  return artists.get(a) ?? a;
+}
+
+function canonicalTitle(artist, name) {
+  const title = normalize(name);
+  const pair = translated.get(artist);
+  return pair?.includes(title) ? pair[0] : title;
+}
+
+function alternateKey(artist, title) {
+  const a = canonicalArtist(artist);
+  const base = title?.replace(/\s*[([](?:remastered(?: \d{4})?|radio edit)[)\]]$/iu, "");
+  return key(a, canonicalTitle(a, base));
+}
+
 export function tracksFrom({ ids, titles, artists, lengths, local }) {
   if ([titles, artists, lengths].some(column => column.length !== ids.length))
     throw Error("Inconsistent Music metadata. Retry the scan.");
@@ -20,16 +50,23 @@ export function tracksFrom({ ids, titles, artists, lengths, local }) {
 export function search(tracks, artist, title) {
   const a = normalize(artist), t = normalize(title);
   if (!a && !t) throw Error("Provide an artist or title.");
-  return tracks.filter(row => normalize(row.artist).includes(a) && normalize(row.title).includes(t));
+  return tracks.filter(row => {
+    const artistName = canonicalArtist(row.artist);
+    return (normalize(row.artist).includes(a) || artistName.includes(canonicalArtist(a))) &&
+      (normalize(row.title).includes(t) ||
+       canonicalTitle(artistName, row.title) === canonicalTitle(artistName, t));
+  });
 }
 
 export function match(packs, tracks, previous = {}) {
-  const index = new Map(), cache = {}, rows = [];
+  const index = new Map(), alternatives = new Map(), cache = {}, rows = [];
   for (const track of tracks) {
     if (!/^[0-9a-f]{16}$/i.test(track.id)) continue;
-    const k = key(track.artist, track.title);
-    if (!index.has(k)) index.set(k, new Map());
-    index.get(k).set(track.id, track);
+    for (const [table, makeKey] of [[index, key], [alternatives, alternateKey]]) {
+      const k = makeKey(track.artist, track.title);
+      if (!table.has(k)) table.set(k, new Map());
+      table.get(k).set(track.id, track);
+    }
   }
   for (const [pack, questions] of Object.entries(packs)) {
     questions.forEach((q, i) => {
@@ -43,7 +80,8 @@ export function match(packs, tracks, previous = {}) {
         return;
       }
       const k = key(artist, title);
-      const candidates = [...(index.get(k)?.values() ?? [])];
+      const matches = index.get(k) ?? alternatives.get(alternateKey(artist, title));
+      const candidates = [...(matches?.values() ?? [])];
       const local = candidates.filter(t => t.download === "location reported");
       const pool = local.length ? local : candidates;
       const chosen = pool.length === 1 ? pool[0] : pool.find(t => t.id === previous[k]);

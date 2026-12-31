@@ -79,14 +79,16 @@ search results are outside this tool's scope.
 npm run music:search -- "Aqua" "Barbie Girl"
 npm run music:match
 npm run music:test -- --stream
-node --test tools/apple-music/match.test.mjs
+node --test tools/apple-music/*.test.mjs
 ```
 
 Search uses normalized substrings. Pass "" in either field to search only
 the other. Match scans every JSON array in packs/ for song rounds 2, 3, 4,
 5 and 8. It uses artist and answer, preferring originalTitle when present
-and taking the artist from text for round 8 if needed. Matching requires
-both normalized fields to agree. Different versions and credits may need
+and taking the artist from text for round 8 if needed. Matching first checks
+both normalized fields, then tries known artist aliases, artist-specific
+title translations and trailing radio edit or remaster labels. Live and
+remix labels remain significant. Different versions and credits may need
 manual review. No question pack is edited.
 
 The private .cache/apple-music/report.json lists results by file and

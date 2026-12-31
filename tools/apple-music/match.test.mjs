@@ -33,3 +33,31 @@ test("duplicates require a validated cache entry or a unique local preference", 
   assert.equal(match(packs, duplicates, cache).rows[0].id, ids[1]);
   assert.equal(match(packs, [duplicates[1]], cache).rows[0].id, ids[0]);
 });
+
+test("catalog aliases and translations are scoped to the artist", () => {
+  for (const [artist, answer, credit, title] of [
+    ["Скрябін", "Мам", "Skryabin", "Мам"],
+    ["Воплі Відоплясова", "Весна", "Vopli Vidopliasova", "Spring"],
+    ["KAZKA", "Плакала", "KAZKA", "CRY"],
+    ["Океан Ельзи", "Обійми", "Okean Elzy", "Обійми"]
+  ]) {
+    const song = {artist: credit, title, id: ids[0]};
+    assert.deepEqual(search([song], artist, answer), [song]);
+    assert.equal(match({p: [{round: 3, artist, answer}]}, [song]).rows[0].id, song.id);
+  }
+  const p = {p: [{round: 3, artist: "Other", answer: "Весна"}]};
+  assert.equal(match(p, [{artist: "Other", title: "Spring", id: ids[0]}]).rows[0].status, "missing");
+});
+
+test("exact version wins and alternate versions stay distinct", () => {
+  const song = {artist: "Skryabin", title: "Мам", id: ids[0]};
+  const pick = (...songs) => match({p: [{round: 3, artist: song.artist, answer: song.title}]}, songs).rows[0];
+  const version = label => ({...song, title: "Мам " + label, id: ids[1]});
+  for (const label of ["(Radio Edit)", "[Remastered 2003]"]) {
+    assert.equal(pick(version(label)).id, ids[1]);
+    assert.equal(pick(version(label), song).id, ids[0]);
+    assert.equal(pick(version(label), {...song, artist: "Скрябін"}).status, "ambiguous");
+  }
+  for (const label of ["(Live)", "(A.Muzon Remix)", "(Instrumental Version)"])
+    assert.equal(pick(version(label)).status, "missing");
+});

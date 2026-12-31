@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Чапаті MusicFest ’27",
   "scripts": {
-    "test": "node --test tests/*.test.ts",
+    "test": "node --test tests/*.test.ts tools/apple-music/*.test.mjs",
     "dev": "vite build && node --watch server.ts",
     "build": "tsc && vite build",
     "start": "node server.ts",
